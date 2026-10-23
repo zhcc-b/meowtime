@@ -1870,8 +1870,8 @@ fun FlipDigit(value: String, font: ClockFont, fontSize: Float, compact: Boolean 
     val bottomRotation = if (progress.value > 0.5f) 90f - ((progress.value - 0.5f) * 180f) else 90f
     // Strict sequential: top stays with outgoing during top flip, then switches to current
     val staticTopValue = if (progress.value < 0.5f) outgoingValue else currentValue
-    // Bottom stays with outgoing until bottom flip starts
-    val staticBottomValue = outgoingValue
+    // Once the flip finishes, render exactly one bottom face.
+    val staticBottomValue = if (progress.value >= 1f) currentValue else outgoingValue
     val topPhase = (progress.value / 0.5f).coerceIn(0f, 1f)
     val bottomPhase = ((progress.value - 0.5f) / 0.5f).coerceIn(0f, 1f)
     val hingePulse = (1f - (kotlin.math.abs(progress.value - 0.5f) / 0.5f)).coerceIn(0f, 1f)
@@ -1936,7 +1936,7 @@ fun FlipDigit(value: String, font: ClockFont, fontSize: Float, compact: Boolean 
                 verticalBias = font.verticalBias
             )
         }
-        if (progress.value > 0.5f) {
+        if (progress.value > 0.5f && progress.value < 1f) {
             FlipDigitHalf(
                 value = currentValue,
                 fontFamily = font.family,
@@ -2005,7 +2005,7 @@ private fun FlipDigitHalf(
             bottomEnd = if (compact) 18.dp else 28.dp
         )
     }
-    val baseTint = if (isTop) Color.White.copy(alpha = 0.04f) else LiquidGlassCool.copy(alpha = 0.025f)
+    val baseTint = Color.White.copy(alpha = 0.04f)
     val textMeasurer = rememberTextMeasurer()
     val textStyle = TextStyle(
         fontSize = fontSize.sp,
@@ -2018,7 +2018,9 @@ private fun FlipDigitHalf(
     Box(
         modifier = modifier
             .height(halfHeight)
-            .frostedGlass(shape, whiteAlpha = if (isTop) 0.15f else 0.09f, shadeAlpha = if (elevated) 0.20f else 0.12f)
+            .clip(shape)
+            .background(Color(0xCC151B23))
+            .frostedGlass(shape, whiteAlpha = 0.10f, shadeAlpha = 0.08f)
             .drawWithContent {
                 drawContent()
                 drawRect(
