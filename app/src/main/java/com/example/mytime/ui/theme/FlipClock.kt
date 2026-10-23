@@ -2019,8 +2019,8 @@ private fun FlipDigitHalf(
         modifier = modifier
             .height(halfHeight)
             .clip(shape)
-            .background(Color(0xCC151B23))
-            .frostedGlass(shape, whiteAlpha = 0.10f, shadeAlpha = 0.08f)
+            .background(Color(0x59151B23))
+            .frostedGlass(shape, whiteAlpha = 0.13f, shadeAlpha = 0.05f)
             .drawWithContent {
                 drawContent()
                 drawRect(
