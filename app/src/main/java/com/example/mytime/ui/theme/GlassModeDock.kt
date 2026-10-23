@@ -22,8 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -32,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mytime.ui.ClockMode
 import com.example.mytime.ui.UiFontFamily
-import kotlin.math.abs
 
 /** A touch-first mode dock. The animation belongs to this composable's lifecycle. */
 @Composable
@@ -42,30 +39,24 @@ internal fun GlassModeDock(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(percent = 50)
     BoxWithConstraints(
         modifier.height(if (compact) 48.dp else 56.dp)
             .frostedGlass(shape, whiteAlpha = 0.10f)
-            .padding(horizontal = 4.dp, vertical = if (compact) 0.dp else 4.dp)
     ) {
         val cellWidth = maxWidth / ClockMode.entries.size
         val target = cellWidth * ClockMode.entries.indexOf(currentMode)
         val position by animateDpAsState(target, spring(dampingRatio = 0.82f, stiffness = 450f), label = "modeGlassPill")
-        val stretch = (abs(target.value - position.value) / cellWidth.value.coerceAtLeast(1f) * 0.06f).coerceAtMost(0.15f)
         Box(
-            Modifier.offset(x = position).width(cellWidth).fillMaxHeight().padding(2.dp)
-                .graphicsLayer {
-                    scaleX = 1f + stretch
-                    transformOrigin = TransformOrigin(if (target > position) 0f else 1f, 0.5f)
-                }
-                .clip(RoundedCornerShape(17.dp))
+            Modifier.offset(x = position).width(cellWidth).fillMaxHeight()
+                .clip(shape)
                 .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.26f), GlassAccent.copy(alpha = 0.20f))))
-                .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(17.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.34f), shape)
         )
         Row(Modifier.fillMaxSize().selectableGroup()) {
             ClockMode.entries.forEach { mode ->
                 val active = currentMode == mode
-                val itemModifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp))
+                val itemModifier = Modifier.weight(1f).fillMaxHeight().clip(shape)
                     .selectable(selected = active, role = Role.Tab, onClick = { onSelect(mode) })
                 val label: @Composable () -> Unit = {
                     Text(
