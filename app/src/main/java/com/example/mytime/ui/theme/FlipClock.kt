@@ -1612,6 +1612,7 @@ private fun ModeControlPanel(
         modifier = modifier
     ) {
         Column(
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
@@ -1622,8 +1623,8 @@ private fun ModeControlPanel(
                 fontSize = if (compact) 14.sp else 15.sp
             )
             if (state.clockMode != ClockMode.CLOCK) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SettingsChip(selected = state.timerRunning, onClick = onToggleModeRunning) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SettingsChip(selected = state.timerRunning, onClick = onToggleModeRunning, modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(id = if (state.timerRunning) R.string.mode_pause else R.string.mode_start),
                             color = LiquidGlassText,
@@ -1631,7 +1632,7 @@ private fun ModeControlPanel(
                             fontSize = if (compact) 12.sp else 13.sp
                         )
                     }
-                    SettingsChip(selected = false, onClick = onResetMode) {
+                    SettingsChip(selected = false, onClick = onResetMode, modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(id = R.string.mode_reset),
                             color = LiquidGlassText,
@@ -1693,6 +1694,8 @@ private fun ModeControlPanel(
                 ClockMode.STOPWATCH -> {
                     Text(
                         text = stringResource(id = R.string.mode_stopwatch_stats, formatDurationWords(state.stopwatchElapsedSeconds)),
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
                         color = LiquidGlassText.copy(alpha = 0.72f),
                         fontFamily = UiFontFamily,
                         fontSize = if (compact) 11.sp else 12.sp
@@ -1721,7 +1724,7 @@ private fun TimerWheelSettingRow(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier,
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
     ) {

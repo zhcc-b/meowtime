@@ -552,12 +552,11 @@ internal fun TimeWheelColumn(
             }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .width(if (compact) 72.dp else 86.dp)
             .fillMaxHeight()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color.White.copy(alpha = 0.055f))
+            .frostedGlass(RoundedCornerShape(18.dp), whiteAlpha = 0.07f, shadeAlpha = 0.08f)
             .drawWithContent {
                 val centerY = size.height / 2f
                 val highlightHeight = if (compact) 34.dp else 40.dp
@@ -570,10 +569,11 @@ internal fun TimeWheelColumn(
                 drawContent()
             }
     ) {
+        val itemHeight = if (compact) 34.dp else 40.dp
         LazyColumn(
             state = listState,
             flingBehavior = flingBehavior,
-            contentPadding = PaddingValues(vertical = if (compact) 29.dp else 51.dp),
+            contentPadding = PaddingValues(vertical = ((maxHeight - itemHeight) / 2).coerceAtLeast(0.dp)),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxSize()
         ) {
