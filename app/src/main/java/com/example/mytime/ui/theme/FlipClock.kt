@@ -1039,7 +1039,7 @@ private fun LandscapeClockContent(
                 Box(Modifier.weight(1f)) {
                     if (state.isSoundButtonVisible) AudioButton(onPlayAudio, Modifier)
                 }
-                GlassModeDock(state.clockMode, onSetClockMode, Modifier.width(236.dp), compact = true)
+                GlassModeDock(state.clockMode, onSetClockMode, Modifier.width(320.dp), compact = true)
 
                 Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
                     if (state.clockMode == ClockMode.CLOCK && state.hourlyForecast.isNotEmpty()) {

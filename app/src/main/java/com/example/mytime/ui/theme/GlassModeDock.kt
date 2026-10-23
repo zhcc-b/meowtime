@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mytime.ui.ClockMode
@@ -43,9 +44,9 @@ internal fun GlassModeDock(
 ) {
     val shape = RoundedCornerShape(22.dp)
     BoxWithConstraints(
-        modifier.height(if (compact) 64.dp else 56.dp)
+        modifier.height(if (compact) 48.dp else 56.dp)
             .frostedGlass(shape, whiteAlpha = 0.10f)
-            .padding(4.dp)
+            .padding(horizontal = 4.dp, vertical = if (compact) 0.dp else 4.dp)
     ) {
         val cellWidth = maxWidth / ClockMode.entries.size
         val target = cellWidth * ClockMode.entries.indexOf(currentMode)
@@ -64,13 +65,22 @@ internal fun GlassModeDock(
         Row(Modifier.fillMaxSize().selectableGroup()) {
             ClockMode.entries.forEach { mode ->
                 val active = currentMode == mode
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp))
-                        .selectable(selected = active, role = Role.Tab, onClick = { onSelect(mode) }),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    if (compact) {
+                val itemModifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp))
+                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(mode) })
+                val label: @Composable () -> Unit = {
+                    Text(
+                        mode.label(), color = LiquidGlassText.copy(alpha = if (active) 1f else 0.62f),
+                        fontFamily = UiFontFamily, fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (compact) {
+                    Row(
+                        itemModifier.padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                    ) {
                         Icon(
                             when (mode) {
                                 ClockMode.CLOCK -> Icons.Default.Schedule
@@ -78,16 +88,13 @@ internal fun GlassModeDock(
                                 ClockMode.COUNTDOWN -> Icons.Default.HourglassEmpty
                                 ClockMode.STOPWATCH -> Icons.Default.Timer
                             }, contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                             tint = LiquidGlassText.copy(alpha = if (active) 1f else 0.58f)
                         )
+                        label()
                     }
-                    Text(
-                        mode.label(), color = LiquidGlassText.copy(alpha = if (active) 1f else 0.62f),
-                        fontFamily = UiFontFamily, fontSize = if (compact) 10.sp else 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        textAlign = TextAlign.Center, maxLines = 1
-                    )
+                } else {
+                    Box(itemModifier, contentAlignment = Alignment.Center) { label() }
                 }
             }
         }
