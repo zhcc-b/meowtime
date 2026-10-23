@@ -2026,9 +2026,7 @@ private fun FlipDigitHalf(
     Box(
         modifier = modifier
             .height(halfHeight)
-            .clip(shape)
-            .background(Color(0x59151B23))
-            .frostedGlass(shape, whiteAlpha = 0.13f, shadeAlpha = 0.05f)
+            .frostedGlass(shape, whiteAlpha = 0.10f)
             .drawWithContent {
                 drawContent()
                 drawRect(
