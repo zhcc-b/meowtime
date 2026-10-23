@@ -1021,7 +1021,11 @@ private fun LandscapeClockContent(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiMetrics.Gap), verticalAlignment = Alignment.Top) {
                 LandscapeDateLocationBlock(state, Modifier.widthIn(max = 340.dp))
                 Spacer(Modifier.weight(1f))
-                ThemePresetPill(stringResource(id = R.string.current_preset_compact, state.activeThemePreset.label()), Modifier.heightIn(min = 48.dp))
+                ThemePresetPill(
+                    stringResource(id = R.string.current_preset_compact, state.activeThemePreset.label()),
+                    Modifier.heightIn(min = 58.dp),
+                    shape = RoundedCornerShape(30.dp)
+                )
                 if (state.dailyAlarmEnabled) DailyAlarmHint(state, onOpenAlarmSettings)
                 StatusControlCard(state.batteryLevel, state.isCharging, onToggleSettings, compact = true)
             }
@@ -1096,9 +1100,13 @@ private fun ParticleWeather.forecastLabel(): String = when (this) {
 }
 
 @Composable
-private fun ThemePresetPill(label: String, modifier: Modifier = Modifier) {
+private fun ThemePresetPill(
+    label: String,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(UiMetrics.CardRadius)
+) {
     SettingsCardSurface(
-        shape = RoundedCornerShape(UiMetrics.CardRadius),
+        shape = shape,
         padding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
         modifier = modifier
     ) {
