@@ -156,10 +156,10 @@ fun FlipClockScreen(
 
         Box(
             modifier = Modifier.alpha(
-                if (state.isSettingsVisible) 0.22f else if (isNightTheme) 0.55f else 1f
+                if (state.isSettingsVisible) 0.22f else if (state.useNightWeatherBackdrop) 0.55f else 1f
             )
         ) {
-            SeamlessParticleLayer(weather = state.particleWeather, nightMode = isNightTheme)
+            SeamlessParticleLayer(weather = state.particleWeather, nightMode = state.useNightWeatherBackdrop)
         }
 
         FilamentCatOverlay(

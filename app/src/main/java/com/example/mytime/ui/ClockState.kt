@@ -82,4 +82,8 @@ data class ClockState(
     
     // 防烧屏位移 (由时间循环控制，定期微动)
     val burnInOffset: Offset = Offset.Zero
-)
+) {
+    // The quiet night scene is an automatic presentation choice, never a manual override.
+    val useNightWeatherBackdrop: Boolean
+        get() = isParticleWeatherAuto && activeThemePreset == ThemePreset.NIGHT
+}

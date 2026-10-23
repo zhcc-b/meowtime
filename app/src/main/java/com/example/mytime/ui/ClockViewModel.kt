@@ -525,7 +525,8 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         }
         return state.copy(
             selectedFont = presetFont,
-            particleWeather = if (state.isParticleWeatherAuto) state.particleWeather else profile.weather,
+            // Theme changes must retain an explicitly selected weather effect.
+            particleWeather = state.particleWeather,
             isParticleWeatherAuto = state.isParticleWeatherAuto,
             isCatSystemEnabled = profile.catsEnabled,
             isSoundButtonVisible = profile.soundButtonVisible,
