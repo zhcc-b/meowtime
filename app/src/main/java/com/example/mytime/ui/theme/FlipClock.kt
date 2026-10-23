@@ -72,7 +72,6 @@ import com.example.mytime.ui.PomodoroPhase
 import com.example.mytime.ui.SleepSoundMode
 import com.example.mytime.ui.ThemePreset
 import com.example.mytime.ui.UiFontFamily
-import com.example.mytime.ui.effectiveEdgeLightMode
 import com.example.mytime.ui.profile
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.cos
@@ -124,7 +123,7 @@ fun FlipClockScreen(
     // not of the current clock hour. AUTO selects this theme at night by itself.
     val isNightTheme = state.activeThemePreset == ThemePreset.NIGHT
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    GlassScene(night = isNightTheme) {
         // 1. 背景层
         val backgroundModifier = Modifier
             .fillMaxSize()
@@ -238,7 +237,7 @@ fun FlipClockScreen(
         )
 
         EdgeLightOverlay(
-            mode = state.effectiveEdgeLightMode(),
+            mode = state.edgeLightMode,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -267,10 +266,10 @@ fun FlipClockScreen(
     }
 }
 
-private val LiquidGlassTint = Color(0xFFDCEBFF)
-private val LiquidGlassCool = Color(0xFFA8CDFF)
-private val LiquidGlassShadow = Color(0xFF060E18)
-internal val LiquidGlassText = Color(0xFFF4F9FF)
+private val LiquidGlassTint = Color(0xFFF0ECE1)
+private val LiquidGlassCool = Color(0xFFB7D7D2)
+private val LiquidGlassShadow = Color(0xFF09151E)
+internal val LiquidGlassText = Color(0xFFF5F3ED)
 
 internal data class OverlayInfo(
     val title: String,
@@ -335,58 +334,7 @@ private fun LiquidGlassSurface(
     highlightAlpha: Float = 0.22f,
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.18f),
-                        LiquidGlassTint.copy(alpha = 0.10f),
-                        LiquidGlassCool.copy(alpha = 0.06f),
-                        Color.White.copy(alpha = 0.04f)
-                    )
-                ),
-                shape = shape
-            )
-            .border(
-                width = 0.5.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.48f),
-                        Color.White.copy(alpha = 0.12f),
-                        LiquidGlassCool.copy(alpha = 0.10f),
-                        Color.White.copy(alpha = 0.06f)
-                    )
-                ),
-                shape = shape
-            )
-            .drawWithContent {
-                drawContent()
-                // Top specular highlight.
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = highlightAlpha * 0.8f),
-                            Color.Transparent
-                        ),
-                        endY = size.height * 0.38f
-                    )
-                )
-                // Bottom inner shadow.
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            LiquidGlassShadow.copy(alpha = 0.08f)
-                        ),
-                        startY = size.height * 0.65f
-                    )
-                )
-            }
-            .padding(padding),
-        content = content
-    )
+    Box(modifier.frostedGlass(shape, whiteAlpha = highlightAlpha.coerceIn(0.10f, 0.18f)).padding(padding), content = content)
 }
 
 @Composable
@@ -396,45 +344,7 @@ internal fun SettingsPanelSurface(
     padding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF1E2A38).copy(alpha = 0.93f),
-                        Color(0xFF151E2B).copy(alpha = 0.96f),
-                        Color(0xFF0D1520).copy(alpha = 0.98f)
-                    )
-                ),
-                shape = shape
-            )
-            .border(
-                width = 0.5.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.20f),
-                        Color.White.copy(alpha = 0.06f)
-                    )
-                ),
-                shape = shape
-            )
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.05f),
-                            Color.Transparent,
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.10f)
-                        )
-                    )
-                )
-            }
-            .padding(padding),
-        content = content
-    )
+    Box(modifier.frostedGlass(shape, whiteAlpha = 0.14f, shadeAlpha = 0.30f).padding(padding), content = content)
 }
 
 @Composable
@@ -444,43 +354,7 @@ internal fun SettingsCardSurface(
     padding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF1C2734).copy(alpha = 0.92f),
-                        Color(0xFF141D29).copy(alpha = 0.95f)
-                    )
-                ),
-                shape = shape
-            )
-            .border(
-                width = 0.5.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = 0.16f),
-                        Color.White.copy(alpha = 0.04f)
-                    )
-                ),
-                shape = shape
-            )
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.04f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.06f)
-                        )
-                    )
-                )
-            }
-            .padding(padding),
-        content = content
-    )
+    Box(modifier.frostedGlass(shape, whiteAlpha = 0.11f, shadeAlpha = 0.14f).padding(padding), content = content)
 }
 
 @Composable
@@ -494,55 +368,13 @@ internal fun SettingsChip(
     content: @Composable BoxScope.() -> Unit
 ) {
     Box(
-        modifier = modifier
-            .heightIn(min = UiMetrics.TouchTarget)
-            .clip(shape)
-            .clickable(onClick = onClick)
-            .background(
-                brush = if (selected) {
-                    Brush.linearGradient(
-                        listOf(
-                            Color(0xFF2B3A4B).copy(alpha = 0.96f),
-                            Color(0xFF1C2A39).copy(alpha = 0.98f)
-                        )
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF1C2734).copy(alpha = 0.92f),
-                            Color(0xFF141D29).copy(alpha = 0.95f)
-                        )
-                    )
-                },
-                shape = shape
-            )
-            .border(
-                width = 0.5.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (selected) 0.24f else 0.16f),
-                        Color.White.copy(alpha = 0.04f)
-                    )
-                ),
-                shape = shape
-            )
-            .drawWithContent {
-                drawContent()
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (selected) 0.08f else 0.04f),
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.06f)
-                        )
-                    )
-                )
-            }
+        modifier.heightIn(min = UiMetrics.TouchTarget)
+            .frostedGlass(shape, whiteAlpha = if (selected) 0.18f else 0.07f, selected = selected)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(padding),
-        contentAlignment = Alignment.Center
-    ) {
-        content()
-    }
+        contentAlignment = Alignment.Center,
+        content = content
+    )
 }
 
 @Composable
@@ -753,7 +585,7 @@ private fun ClockContent(
     val quietLayout = state.activeThemePreset.profile().quietLayout || state.currentHour24 >= 23 || state.currentHour24 < 7
 
     val alpha by animateFloatAsState(
-        targetValue = 0.82f * state.activeThemePreset.profile().dimStrength,
+        targetValue = 0.96f * state.activeThemePreset.profile().dimStrength,
         animationSpec = tween(1000),
         label = "burnInAlpha"
     )
@@ -816,25 +648,7 @@ private fun ModeSwitcherRow(
     onSetClockMode: (ClockMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier.height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(UiMetrics.SmallGap)
-    ) {
-        ClockMode.entries.forEach { mode ->
-            SettingsChip(
-                selected = state.clockMode == mode,
-                onClick = { onSetClockMode(mode) },
-                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = UiMetrics.TouchTarget),
-                padding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = mode.label(), color = LiquidGlassText,
-                    fontSize = 12.sp, fontFamily = UiFontFamily,
-                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    GlassModeDock(state.clockMode, onSetClockMode, modifier.fillMaxWidth())
 }
 
 @Composable
@@ -1171,14 +985,7 @@ private fun LandscapeClockContent(
     onSetCountdown: (Int) -> Unit,
     onPlayAudio: () -> Unit
 ) {
-    var transientModeLabel by remember { mutableStateOf<String?>(null) }
     var controlsCollapsed by remember(state.clockMode) { mutableStateOf(false) }
-    LaunchedEffect(transientModeLabel) {
-        if (transientModeLabel != null) {
-            kotlinx.coroutines.delay(3000)
-            transientModeLabel = null
-        }
-    }
     LaunchedEffect(state.clockMode, state.timerRunning) {
         controlsCollapsed = state.clockMode != ClockMode.CLOCK && state.timerRunning
     }
@@ -1203,7 +1010,6 @@ private fun LandscapeClockContent(
                         }
                         if (nextMode != null) {
                             onSetClockMode(nextMode)
-                            transientModeLabel = nextMode.name.lowercase().replaceFirstChar { it.titlecase() }
                         }
                         totalDrag = 0f
                     }
@@ -1214,6 +1020,7 @@ private fun LandscapeClockContent(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiMetrics.Gap), verticalAlignment = Alignment.Top) {
                 LandscapeDateLocationBlock(state, Modifier.widthIn(max = 340.dp))
                 Spacer(Modifier.weight(1f))
+                ThemePresetPill(stringResource(id = R.string.current_preset_compact, state.activeThemePreset.label()), Modifier.heightIn(min = 48.dp))
                 if (state.dailyAlarmEnabled) DailyAlarmHint(state, onOpenAlarmSettings)
                 StatusControlCard(state.batteryLevel, state.isCharging, onToggleSettings, compact = true)
             }
@@ -1232,10 +1039,8 @@ private fun LandscapeClockContent(
                 Box(Modifier.weight(1f)) {
                     if (state.isSoundButtonVisible) AudioButton(onPlayAudio, Modifier)
                 }
-                LandscapeModeFooter(
-                    modes = ClockMode.entries.toList(), currentMode = state.clockMode,
-                    label = transientModeLabel ?: stringResource(id = R.string.current_preset_compact, state.activeThemePreset.label())
-                )
+                GlassModeDock(state.clockMode, onSetClockMode, Modifier.width(236.dp), compact = true)
+
                 Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
                     if (state.clockMode == ClockMode.CLOCK && state.hourlyForecast.isNotEmpty()) {
                         HourlyForecastCard(state, modifier = Modifier.widthIn(max = 230.dp))
@@ -1287,46 +1092,6 @@ private fun ParticleWeather.forecastLabel(): String = when (this) {
     ParticleWeather.BLIZZARD -> "暴雪"
     ParticleWeather.HAIL -> "冰雹"
     ParticleWeather.WIND -> "风"
-}
-
-@Composable
-private fun LandscapeModeFooter(
-    modes: List<ClockMode>,
-    currentMode: ClockMode,
-    label: String,
-    modifier: Modifier = Modifier
-) {
-    SettingsCardSurface(
-        shape = RoundedCornerShape(22.dp),
-        padding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        modifier = modifier
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = label,
-                color = LiquidGlassText.copy(alpha = 0.84f),
-                fontFamily = UiFontFamily,
-                fontSize = 11.sp
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                modes.forEach { mode ->
-                    val active = mode == currentMode
-                    Box(
-                        modifier = Modifier
-                            .size(if (active) 9.dp else 7.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (active) Color.White.copy(alpha = 0.88f)
-                                else Color.White.copy(alpha = 0.26f)
-                            )
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1432,39 +1197,7 @@ private fun DailyAlarmDialog(
             modifier = Modifier
                 .fillMaxWidth(0.82f)
                 .widthIn(max = 520.dp)
-                .clip(dialogShape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF1D2938).copy(alpha = 0.94f),
-                            Color(0xFF111A26).copy(alpha = 0.97f),
-                            Color(0xFF0B121C).copy(alpha = 0.98f)
-                        )
-                    ),
-                    shape = dialogShape
-                )
-                .border(
-                    width = 0.6.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.28f),
-                            Color.White.copy(alpha = 0.08f)
-                        )
-                    ),
-                    shape = dialogShape
-                )
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.05f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.08f)
-                            )
-                        )
-                    )
-                }
+                .frostedGlass(dialogShape, whiteAlpha = 0.16f, shadeAlpha = 0.30f)
                 .padding(horizontal = 24.dp, vertical = 22.dp)
         ) {
             Column(
@@ -1508,7 +1241,7 @@ private fun DailyAlarmDialog(
                         brush = Brush.verticalGradient(
                             colors = listOf(
                                 Color(0xFF4C9DFF),
-                                Color(0xFF1464DD)
+                                Color(0xFF567F77)
                             )
                         ),
                         onClick = onSnooze,
@@ -1555,39 +1288,7 @@ private fun TimerAlertDialog(
             modifier = Modifier
                 .fillMaxWidth(0.82f)
                 .widthIn(max = 520.dp)
-                .clip(dialogShape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF1D2938).copy(alpha = 0.94f),
-                            Color(0xFF111A26).copy(alpha = 0.97f),
-                            Color(0xFF0B121C).copy(alpha = 0.98f)
-                        )
-                    ),
-                    shape = dialogShape
-                )
-                .border(
-                    width = 0.6.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.28f),
-                            Color.White.copy(alpha = 0.08f)
-                        )
-                    ),
-                    shape = dialogShape
-                )
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = 0.05f),
-                                Color.Transparent,
-                                Color.Black.copy(alpha = 0.08f)
-                            )
-                        )
-                    )
-                }
+                .frostedGlass(dialogShape, whiteAlpha = 0.16f, shadeAlpha = 0.30f)
                 .padding(horizontal = 24.dp, vertical = 22.dp)
         ) {
             Column(
@@ -1631,7 +1332,7 @@ private fun TimerAlertDialog(
                         brush = Brush.verticalGradient(
                             colors = listOf(
                                 Color(0xFF4C9DFF),
-                                Color(0xFF1464DD)
+                                Color(0xFF567F77)
                             )
                         ),
                         onClick = onRepeat,
@@ -2300,45 +2001,26 @@ private fun FlipDigitHalf(
             bottomEnd = if (compact) 18.dp else 28.dp
         )
     }
-    val baseTint = if (isTop) Color.White.copy(alpha = 0.18f) else LiquidGlassCool.copy(alpha = 0.11f)
+    val baseTint = if (isTop) Color.White.copy(alpha = 0.04f) else LiquidGlassCool.copy(alpha = 0.025f)
     val textMeasurer = rememberTextMeasurer()
     val textStyle = TextStyle(
         fontSize = fontSize.sp,
         fontWeight = FontWeight.Bold,
         fontFamily = fontFamily,
-        color = LiquidGlassText.copy(alpha = 0.92f),
+        color = LiquidGlassText.copy(alpha = 0.97f),
         textAlign = TextAlign.Center
     )
 
     Box(
         modifier = modifier
             .height(halfHeight)
-            .clip(shape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = if (isTop) 0.17f else 0.11f),
-                        LiquidGlassTint.copy(alpha = 0.11f),
-                        LiquidGlassShadow.copy(alpha = if (elevated) 0.24f else 0.17f)
-                    )
-                )
-            )
-            .border(
-                1.dp,
-                Brush.verticalGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.40f),
-                        Color.White.copy(alpha = 0.16f)
-                    )
-                ),
-                shape
-            )
+            .frostedGlass(shape, whiteAlpha = if (isTop) 0.15f else 0.09f, shadeAlpha = if (elevated) 0.20f else 0.12f)
             .drawWithContent {
                 drawContent()
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            baseTint.copy(alpha = baseTint.alpha + sheenStrength * 0.3f),
+                            baseTint.copy(alpha = baseTint.alpha + sheenStrength * 0.10f),
                             Color.Transparent,
                             Color.Black.copy(alpha = (if (isTop) 0.05f else 0.12f) + edgeShadowStrength)
                         )
@@ -2441,7 +2123,7 @@ private fun HingeOverlay(
 private data class TimerDisplay(val hour: String, val minute: String, val second: String, val amPm: String = "")
 
 @Composable
-private fun ClockMode.label(): String {
+internal fun ClockMode.label(): String {
     return when (this) {
         ClockMode.CLOCK -> stringResource(id = R.string.mode_clock)
         ClockMode.POMODORO -> stringResource(id = R.string.mode_pomodoro)

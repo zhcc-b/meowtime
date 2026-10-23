@@ -105,7 +105,7 @@ internal fun SettingsMenu(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF06111D).copy(alpha = 0.58f))
+                    .background(Color(0xFF07121B).copy(alpha = 0.34f))
             ) {
                 val drawerWidth = (maxWidth * 0.92f).coerceAtMost(400.dp)
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -640,7 +640,7 @@ private fun SettingToggle(title: String, checked: Boolean, onCheckedChange: (Boo
 @Composable
 private fun liquidSwitchColors() = SwitchDefaults.colors(
     checkedThumbColor = Color.White,
-    checkedTrackColor = Color(0xFFB7E2FF),
+    checkedTrackColor = GlassAccent,
     uncheckedThumbColor = Color.White.copy(alpha = 0.92f),
     uncheckedTrackColor = Color.White.copy(alpha = 0.22f),
     uncheckedBorderColor = Color.Transparent,
