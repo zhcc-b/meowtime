@@ -1,6 +1,5 @@
 package com.example.mytime.ui.theme
 
-import android.graphics.PorterDuff
 import android.util.Log
 import android.view.TextureView
 import androidx.compose.foundation.Canvas
@@ -12,11 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.Canvas as ComposeCanvas
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -43,37 +38,49 @@ import kotlin.random.Random
 fun SeamlessParticleLayer(weather: ParticleWeather, nightMode: Boolean, isolated: Boolean = false) {
     val particles = remember(weather) { List(weather.particleCount) { WeatherParticle(weather) } }
     val atmosphereBlobs = remember(weather) { List(weather.atmosphereBlobCount) { AtmosphereBlob(weather) } }
+    var surfaceFailed by remember { mutableStateOf(false) }
+    val useGl = isolated && !surfaceFailed
     val drawWeather: DrawScope.(Float) -> Unit = { seconds ->
         if (!nightMode) {
             drawWeatherBackdrop(weather, seconds)
         }
         drawAtmosphereBlobs(weather, seconds, atmosphereBlobs)
         drawFogVeils(weather, seconds)
-        drawWeatherParticles(weather, seconds, particles)
-    }
-
-    var surfaceFailed by remember { mutableStateOf(false) }
-    if (isolated && !surfaceFailed) {
-        IsolatedWeatherSurface(drawWeather) { surfaceFailed = true }
-        return
+        if (!useGl) {
+            emitWeatherParticles(size, weather, seconds, particles) { start, end, radius, color ->
+                if (start == end) drawCircle(color, radius, start)
+                else drawLine(color, start, end, radius * 2f, StrokeCap.Round)
+            }
+        }
     }
 
     var elapsedMillis by remember(weather) { mutableStateOf(0L) }
     LaunchedEffect(weather) {
         drawWeatherFrames { elapsedMillis = it }
     }
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        drawWeather(elapsedMillis / 1000f)
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawWeather(elapsedMillis / 1000f)
+        }
+        if (useGl) {
+            IsolatedWeatherSurface(
+                emit = { size, seconds, sink -> emitWeatherParticles(size, weather, seconds, particles, sink) },
+                onFailure = { surfaceFailed = true }
+            )
+        }
     }
 }
 
+private typealias ParticleSink = (Offset, Offset, Float, Color) -> Unit
+
 @Composable
-private fun IsolatedWeatherSurface(drawWeather: DrawScope.(Float) -> Unit, onFailure: () -> Unit) {
+private fun IsolatedWeatherSurface(
+    emit: (Size, Float, ParticleSink) -> Unit,
+    onFailure: () -> Unit
+) {
     var texture by remember { mutableStateOf<TextureView?>(null) }
-    val density = LocalDensity.current
-    val direction = LocalLayoutDirection.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val currentDraw by androidx.compose.runtime.rememberUpdatedState(drawWeather)
+    val currentEmit by androidx.compose.runtime.rememberUpdatedState(emit)
 
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -85,22 +92,24 @@ private fun IsolatedWeatherSurface(drawWeather: DrawScope.(Float) -> Unit, onFai
             }
         }
     )
-    LaunchedEffect(texture, density, direction, lifecycle) {
+    LaunchedEffect(texture, lifecycle) {
         val view = texture ?: return@LaunchedEffect
-        val drawScope = CanvasDrawScope()
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var renderer: GlWeatherRenderer? = null
             try {
                 drawWeatherFrames { millis ->
-                    if (!view.isAvailable || !view.isShown || !view.isAttachedToWindow) return@drawWeatherFrames
-                    val canvas = view.lockCanvas() ?: return@drawWeatherFrames
-                    try {
-                        canvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                        drawScope.draw(density, direction, ComposeCanvas(canvas),
-                            Size(canvas.width.toFloat(), canvas.height.toFloat())) {
-                            currentDraw(millis / 1000f)
-                        }
-                    } finally {
-                        view.unlockCanvasAndPost(canvas)
+                    val target = view.surfaceTexture
+                    if (target == null || !view.isShown || !view.isAttachedToWindow) {
+                        renderer?.close()
+                        renderer = null
+                        return@drawWeatherFrames
+                    }
+                    if (renderer?.target !== target) {
+                        renderer?.close()
+                        renderer = GlWeatherRenderer(target)
+                    }
+                    renderer?.draw(view.width, view.height) { size, sink ->
+                        currentEmit(size, millis / 1000f, sink)
                     }
                 }
             } catch (cancelled: CancellationException) {
@@ -108,6 +117,8 @@ private fun IsolatedWeatherSurface(drawWeather: DrawScope.(Float) -> Unit, onFai
             } catch (failure: IllegalStateException) {
                 Log.w("MeowWeatherSurface", "Falling back to Compose weather", failure)
                 onFailure()
+            } finally {
+                renderer?.close()
             }
         }
     }
@@ -591,11 +602,16 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFogVeils(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherParticles(
+private fun emitWeatherParticles(
+    size: Size,
     weather: ParticleWeather,
     seconds: Float,
-    particles: List<WeatherParticle>
+    particles: List<WeatherParticle>,
+    sink: ParticleSink
 ) {
+    fun drawCircle(color: Color, radius: Float, center: Offset) = sink(center, center, radius, color)
+    fun drawLine(color: Color, start: Offset, end: Offset, strokeWidth: Float) =
+        sink(start, end, strokeWidth / 2f, color)
     val color = weather.palette.accent
     particles.forEach { p ->
         when (weather) {
@@ -617,8 +633,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherParticle
                     color = color.copy(alpha = p.alpha),
                     start = Offset(x, y),
                     end = Offset(x + p.length, y + p.length * 0.04f),
-                    strokeWidth = p.size,
-                    cap = StrokeCap.Round
+                    strokeWidth = p.size
                 )
             }
 
@@ -635,8 +650,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherParticle
                     color = color.copy(alpha = p.alpha * edgeAlpha),
                     start = Offset(x, y),
                     end = Offset(x + p.length * 1.8f, y + p.length * 0.1f),
-                    strokeWidth = p.size,
-                    cap = StrokeCap.Round
+                    strokeWidth = p.size
                 )
             }
 
@@ -654,8 +668,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherParticle
                     color = color.copy(alpha = p.alpha * edgeAlpha),
                     start = Offset(xBase, y),
                     end = Offset(xBase - p.length * 0.35f, y + p.length),
-                    strokeWidth = p.size,
-                    cap = StrokeCap.Round
+                    strokeWidth = p.size
                 )
             }
 
@@ -669,7 +682,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWeatherParticle
                     yProgress > 0.9f -> (1f - yProgress) / 0.1f
                     else -> 1f
                 }
-                drawSnowflake(
+                emitSnowflake(
+                    sink = sink,
                     center = Offset(x, y),
                     radius = p.size,
                     color = color.copy(alpha = p.alpha * edgeAlpha),
@@ -708,12 +722,15 @@ private fun Float.wrap(max: Float): Float {
     return v
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSnowflake(
+private fun emitSnowflake(
+    sink: ParticleSink,
     center: Offset,
     radius: Float,
     color: Color,
     stroke: Float
 ) {
+    fun drawLine(color: Color, start: Offset, end: Offset, strokeWidth: Float) =
+        sink(start, end, strokeWidth / 2f, color)
     val r = radius.coerceAtLeast(1.2f)
     val arm = r * 1.25f
     val branch = arm * 0.32f
@@ -725,7 +742,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSnowflake(
         val dy = sin(angle).toFloat()
         val start = Offset(center.x - dx * arm, center.y - dy * arm)
         val end = Offset(center.x + dx * arm, center.y + dy * arm)
-        drawLine(color = color, start = start, end = end, strokeWidth = stroke, cap = StrokeCap.Round)
+        drawLine(color = color, start = start, end = end, strokeWidth = stroke)
 
         val px = center.x + dx * arm * 0.58f
         val py = center.y + dy * arm * 0.58f
@@ -735,15 +752,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSnowflake(
             color = color,
             start = Offset(px, py),
             end = Offset(px + nx * branch, py + ny * branch),
-            strokeWidth = stroke * 0.85f,
-            cap = StrokeCap.Round
+            strokeWidth = stroke * 0.85f
         )
         drawLine(
             color = color,
             start = Offset(px, py),
             end = Offset(px - nx * branch, py - ny * branch),
-            strokeWidth = stroke * 0.85f,
-            cap = StrokeCap.Round
+            strokeWidth = stroke * 0.85f
         )
     }
 }
