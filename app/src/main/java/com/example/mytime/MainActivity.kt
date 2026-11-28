@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val isolatedWeather = intent.getBooleanExtra("prototype_isolated_weather", false)
+        val isolatedWeather = intent.getBooleanExtra("prototype_isolated_weather", true)
         setContent {
             MytimeTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
