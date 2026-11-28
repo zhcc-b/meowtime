@@ -76,15 +76,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // This Android 9 MIUI build aborts in Skia's GPU operation counter during long runs.
-        // Start with a software window on older APIs, then opt unaffected devices back in.
-        val useSoftwareRendering = Build.VERSION.SDK_INT == 28 &&
-            Build.DEVICE == "chiron" && Build.VERSION.INCREMENTAL == "9.9.3"
         super.onCreate(savedInstanceState)
-        if (!useSoftwareRendering && Build.VERSION.SDK_INT < 29) {
-            val flag = WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-            window.setFlags(flag, flag)
-        }
         DiagnosticLogger.installCrashHandler(applicationContext)
         DiagnosticLogger.log("LIFECYCLE", "MainActivity onCreate")
 
@@ -196,7 +188,7 @@ class MainActivity : ComponentActivity() {
                         .background(Color.Black)
                 ) {
                     FlipClockScreen(
-                        state = if (useSoftwareRendering) uiState.copy(isCatSystemEnabled = false) else uiState,
+                        state = uiState,
                         onRetryLocation = {
                             if (uiState.location == getString(R.string.location_unavailable)) showNetworkLocationConsent = true
                             else if (!hasLocationPermission() && !viewModel.isNetworkLocationFallbackAllowed()) requestLocationPermissions()

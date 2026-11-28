@@ -37,7 +37,6 @@
 
         <activity
             android:name=".MainActivity"
-            android:hardwareAccelerated="@bool/clock_hardware_accelerated"
             android:exported="true"
             android:theme="@style/Theme.Mytime">
             <intent-filter>
