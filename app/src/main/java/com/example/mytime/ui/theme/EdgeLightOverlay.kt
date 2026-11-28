@@ -3,10 +3,9 @@ package com.example.mytime.ui.theme
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,13 +24,13 @@ import kotlin.math.sin
 private const val EDGE_LIGHT_FRAME_INTERVAL_MS = 83L
 
 @Composable
-private fun rememberEdgeAnimationMillis(mode: EdgeLightMode): Long {
-    var elapsedMillis by remember(mode) { mutableStateOf(0L) }
+private fun rememberEdgeAnimationMillis(mode: EdgeLightMode): State<Long> {
+    val elapsedMillis = remember(mode) { mutableStateOf(0L) }
     LaunchedEffect(mode) {
         val startTimeNs = withFrameNanos { it }
         while (isActive) {
             withFrameNanos { frameTimeNs ->
-                elapsedMillis = (frameTimeNs - startTimeNs) / 1_000_000L
+                elapsedMillis.value = (frameTimeNs - startTimeNs) / 1_000_000L
             }
             delay(EDGE_LIGHT_FRAME_INTERVAL_MS)
         }
@@ -55,30 +54,6 @@ internal fun EdgeLightOverlay(
     if (mode == null) return
 
     val elapsedMillis = rememberEdgeAnimationMillis(mode)
-    val colorShift = elapsedMillis.phase(
-        when (mode) {
-            EdgeLightMode.BREAK_REMINDER -> 3600L
-            EdgeLightMode.TIMER_ALERT -> 2400L
-            EdgeLightMode.STOPWATCH_ACTIVE -> 5400L
-            EdgeLightMode.AMBIENT_FOCUS -> 7200L
-            EdgeLightMode.AMBIENT_PLAYFUL -> 5600L
-            EdgeLightMode.AMBIENT_SERENE -> 10000L
-            EdgeLightMode.AMBIENT_NIGHT -> 16000L
-        }
-    )
-    val pulse = 0.88f + 0.12f * elapsedMillis.wave(
-        when (mode) {
-            EdgeLightMode.BREAK_REMINDER -> 1000L
-            EdgeLightMode.TIMER_ALERT -> 760L
-            EdgeLightMode.STOPWATCH_ACTIVE -> 1600L
-            EdgeLightMode.AMBIENT_FOCUS -> 2600L
-            EdgeLightMode.AMBIENT_PLAYFUL -> 1800L
-            EdgeLightMode.AMBIENT_SERENE -> 3200L
-            EdgeLightMode.AMBIENT_NIGHT -> 4800L
-        }
-    )
-    val alertFlash = elapsedMillis.wave(860L)
-
     val overlayAlpha = when (mode) {
         EdgeLightMode.BREAK_REMINDER -> 0.94f
         EdgeLightMode.TIMER_ALERT -> 1f
@@ -158,30 +133,55 @@ internal fun EdgeLightOverlay(
         )
     }
 
-    // Interpolates across the cyclic palette at evenly-spaced display positions offset by
-    // colorShift.  Because we sample rather than sort shifted stops, the sweep gradient
-    // has no seam at any point on the perimeter — the only requirement is that
-    // colors.first() == colors.last() (all palettes above satisfy this).
-    fun shiftedStops(colors: List<Color>, alphaMultiplier: Float): Array<Pair<Float, Color>> {
-        val alpha = (alphaMultiplier * overlayAlpha * pulse).coerceIn(0f, 1f)
-        val n = (colors.size - 1).coerceAtLeast(1)
-        val outCount = 48  // enough stops for smooth sweep without hurting perf
-        return Array(outCount + 1) { i ->
-            val displayPos = i.toFloat() / outCount          // 0.0 … 1.0
-            val palettePos  = (displayPos + colorShift) % 1f // cyclic sample offset
-            val exactIdx    = palettePos * n
-            val lo = exactIdx.toInt().coerceIn(0, n - 1)
-            val hi = (lo + 1).coerceAtMost(n)
-            val frac = exactIdx - lo
-            val c0 = colors[lo]; val c1 = colors[hi]
-            val r = c0.red   + (c1.red   - c0.red)   * frac
-            val g = c0.green + (c1.green - c0.green) * frac
-            val b = c0.blue  + (c1.blue  - c0.blue)  * frac
-            displayPos to Color(r, g, b, alpha)
-        }
-    }
-
     Canvas(modifier = modifier) {
+        val frameMillis = elapsedMillis.value
+        val colorShift = frameMillis.phase(
+            when (mode) {
+                EdgeLightMode.BREAK_REMINDER -> 3600L
+                EdgeLightMode.TIMER_ALERT -> 2400L
+                EdgeLightMode.STOPWATCH_ACTIVE -> 5400L
+                EdgeLightMode.AMBIENT_FOCUS -> 7200L
+                EdgeLightMode.AMBIENT_PLAYFUL -> 5600L
+                EdgeLightMode.AMBIENT_SERENE -> 10000L
+                EdgeLightMode.AMBIENT_NIGHT -> 16000L
+            }
+        )
+        val pulse = 0.88f + 0.12f * frameMillis.wave(
+            when (mode) {
+                EdgeLightMode.BREAK_REMINDER -> 1000L
+                EdgeLightMode.TIMER_ALERT -> 760L
+                EdgeLightMode.STOPWATCH_ACTIVE -> 1600L
+                EdgeLightMode.AMBIENT_FOCUS -> 2600L
+                EdgeLightMode.AMBIENT_PLAYFUL -> 1800L
+                EdgeLightMode.AMBIENT_SERENE -> 3200L
+                EdgeLightMode.AMBIENT_NIGHT -> 4800L
+            }
+        )
+        val alertFlash = frameMillis.wave(860L)
+
+        // Interpolates across the cyclic palette at evenly-spaced display positions offset by
+        // colorShift.  Because we sample rather than sort shifted stops, the sweep gradient
+        // has no seam at any point on the perimeter — the only requirement is that
+        // colors.first() == colors.last() (all palettes above satisfy this).
+        fun shiftedStops(colors: List<Color>, alphaMultiplier: Float): Array<Pair<Float, Color>> {
+            val alpha = (alphaMultiplier * overlayAlpha * pulse).coerceIn(0f, 1f)
+            val n = (colors.size - 1).coerceAtLeast(1)
+            val outCount = 48  // enough stops for smooth sweep without hurting perf
+            return Array(outCount + 1) { i ->
+                val displayPos = i.toFloat() / outCount          // 0.0 … 1.0
+                val palettePos  = (displayPos + colorShift) % 1f // cyclic sample offset
+                val exactIdx    = palettePos * n
+                val lo = exactIdx.toInt().coerceIn(0, n - 1)
+                val hi = (lo + 1).coerceAtMost(n)
+                val frac = exactIdx - lo
+                val c0 = colors[lo]; val c1 = colors[hi]
+                val r = c0.red   + (c1.red   - c0.red)   * frac
+                val g = c0.green + (c1.green - c0.green) * frac
+                val b = c0.blue  + (c1.blue  - c0.blue)  * frac
+                displayPos to Color(r, g, b, alpha)
+            }
+        }
+
         fun safeAlpha(value: Float): Float = value.coerceIn(0f, 1f)
         val inset = 6.dp.toPx()
         val outerStroke = when (mode) {

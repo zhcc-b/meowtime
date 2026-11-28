@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PointMode
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
@@ -92,7 +94,13 @@ internal fun Modifier.frostedGlass(
                 drawRect(Color(0xFF0B1822).copy(alpha = shadeAlpha))
                 drawRect(wash)
                 if (selected) drawRect(GlassAccent.copy(alpha = 0.16f))
-                grain.forEach { drawCircle(Color.White.copy(alpha = 0.055f), radius = 0.65f, center = it) }
+                drawPoints(
+                    points = grain,
+                    pointMode = PointMode.Points,
+                    color = Color.White.copy(alpha = 0.055f),
+                    strokeWidth = 1.3f,
+                    cap = StrokeCap.Round
+                )
             }
         }
         .border(1.dp, Brush.linearGradient(listOf(
