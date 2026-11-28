@@ -1,0 +1,3 @@
+<resources>
+    <bool name="clock_hardware_accelerated">false</bool>
+</resources>
