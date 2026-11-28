@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        val isolatedWeather = intent.getBooleanExtra("prototype_isolated_weather", false)
         setContent {
             MytimeTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -189,6 +190,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     FlipClockScreen(
                         state = uiState,
+                        isolatedWeather = isolatedWeather,
                         onRetryLocation = {
                             if (uiState.location == getString(R.string.location_unavailable)) showNetworkLocationConsent = true
                             else if (!hasLocationPermission() && !viewModel.isNetworkLocationFallbackAllowed()) requestLocationPermissions()

@@ -1,5 +1,8 @@
 package com.example.mytime.ui.theme
 
+import android.graphics.PorterDuff
+import android.util.Log
+import android.view.TextureView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -9,6 +12,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.example.mytime.ui.ParticleWeather
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.cos
@@ -27,32 +40,84 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 @Composable
-fun SeamlessParticleLayer(weather: ParticleWeather, nightMode: Boolean) {
+fun SeamlessParticleLayer(weather: ParticleWeather, nightMode: Boolean, isolated: Boolean = false) {
     val particles = remember(weather) { List(weather.particleCount) { WeatherParticle(weather) } }
     val atmosphereBlobs = remember(weather) { List(weather.atmosphereBlobCount) { AtmosphereBlob(weather) } }
-    var elapsedMillis by remember { mutableStateOf(0L) }
-    LaunchedEffect(weather) {
-        val startTime = withFrameNanos { it } / 1_000_000
-        while (isActive) {
-            withFrameNanos { frameTimeNanos ->
-                elapsedMillis = (frameTimeNanos / 1_000_000) - startTime
-            }
-            // Weather is a prominent full-screen effect. 30fps keeps it smooth while
-            // remaining below display refresh rate on older devices.
-            delay(PARTICLE_FRAME_INTERVAL_MS)
+    val drawWeather: DrawScope.(Float) -> Unit = { seconds ->
+        if (!nightMode) {
+            drawWeatherBackdrop(weather, seconds)
         }
+        drawAtmosphereBlobs(weather, seconds, atmosphereBlobs)
+        drawFogVeils(weather, seconds)
+        drawWeatherParticles(weather, seconds, particles)
     }
 
+    var surfaceFailed by remember { mutableStateOf(false) }
+    if (isolated && !surfaceFailed) {
+        IsolatedWeatherSurface(drawWeather) { surfaceFailed = true }
+        return
+    }
+
+    var elapsedMillis by remember(weather) { mutableStateOf(0L) }
+    LaunchedEffect(weather) {
+        drawWeatherFrames { elapsedMillis = it }
+    }
     Canvas(modifier = Modifier.fillMaxSize()) {
-        val seconds = elapsedMillis / 1000f
-        // Night has its own low-luminance artwork beneath this canvas.  Do not cover it
-        // with the day-oriented, opaque weather gradient; retain only moving effects.
-        if (!nightMode) {
-            drawWeatherBackdrop(weather = weather, seconds = seconds)
+        drawWeather(elapsedMillis / 1000f)
+    }
+}
+
+@Composable
+private fun IsolatedWeatherSurface(drawWeather: DrawScope.(Float) -> Unit, onFailure: () -> Unit) {
+    var texture by remember { mutableStateOf<TextureView?>(null) }
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val currentDraw by androidx.compose.runtime.rememberUpdatedState(drawWeather)
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+            TextureView(context).apply {
+                isOpaque = false
+                importantForAccessibility = TextureView.IMPORTANT_FOR_ACCESSIBILITY_NO
+                texture = this
+            }
         }
-        drawAtmosphereBlobs(weather = weather, seconds = seconds, blobs = atmosphereBlobs)
-        drawFogVeils(weather = weather, seconds = seconds)
-        drawWeatherParticles(weather = weather, seconds = seconds, particles = particles)
+    )
+    LaunchedEffect(texture, density, direction, lifecycle) {
+        val view = texture ?: return@LaunchedEffect
+        val drawScope = CanvasDrawScope()
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                drawWeatherFrames { millis ->
+                    if (!view.isAvailable || !view.isShown || !view.isAttachedToWindow) return@drawWeatherFrames
+                    val canvas = view.lockCanvas() ?: return@drawWeatherFrames
+                    try {
+                        canvas.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+                        drawScope.draw(density, direction, ComposeCanvas(canvas),
+                            Size(canvas.width.toFloat(), canvas.height.toFloat())) {
+                            currentDraw(millis / 1000f)
+                        }
+                    } finally {
+                        view.unlockCanvasAndPost(canvas)
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: IllegalStateException) {
+                Log.w("MeowWeatherSurface", "Falling back to Compose weather", failure)
+                onFailure()
+            }
+        }
+    }
+}
+
+private suspend fun drawWeatherFrames(drawFrame: (Long) -> Unit) {
+    val start = withFrameNanos { it }
+    while (kotlin.coroutines.coroutineContext.isActive) {
+        withFrameNanos { frame -> drawFrame((frame - start) / 1_000_000L) }
+        delay(PARTICLE_FRAME_INTERVAL_MS)
     }
 }
 
