@@ -29,6 +29,27 @@ internal object HwuiCounterProbe {
         }.getOrNull()
     }
 
+    /**
+     * Firmware-specific compatibility applied before this process creates its first window.
+     * Never changes a counter, system file, or global Android property.
+     */
+    fun tryLegacyRendererBeforeFirstWindow(): String {
+        val counter = verifiedCounterAddress ?: return "unsupported-library"
+        if (read() != 0L) return "refused-rendering-already-started"
+        return runCatching {
+            // Verified getRenderPipelineType() loads the enum at ELF vaddr 0x808c5c.
+            val selection = counter - 0x80bbbcL + 0x808c5cL
+            RandomAccessFile("/proc/self/mem", "rw").use { memory ->
+                memory.seek(selection)
+                val previous = Integer.reverseBytes(memory.readInt())
+                check(previous == 128 || previous == 1 || previous == 0)
+                memory.seek(selection)
+                memory.writeInt(0) // RenderPipelineType::OpenGL, before any window exists.
+                "selected-legacy-gl; previous=" + previous
+            }
+        }.getOrElse { "failed=" + it.javaClass.simpleName }
+    }
+
     fun read(): Long? {
         val location = verifiedCounterAddress ?: return null
         return runCatching {

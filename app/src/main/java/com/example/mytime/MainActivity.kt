@@ -76,8 +76,15 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val rendererCompatibility = if (intent.getBooleanExtra("prototype_legacy_hwui", true)) {
+            com.example.mytime.ui.HwuiCounterProbe.tryLegacyRendererBeforeFirstWindow()
+        } else {
+            "disabled-for-comparison"
+        }
+        android.util.Log.i("MeowLegacyHwui", rendererCompatibility)
         super.onCreate(savedInstanceState)
         DiagnosticLogger.installCrashHandler(applicationContext)
+        DiagnosticLogger.log("RENDERER_COMPATIBILITY", rendererCompatibility)
         DiagnosticLogger.log("LIFECYCLE", "MainActivity onCreate")
 
         // 1. 设置全屏沉浸式

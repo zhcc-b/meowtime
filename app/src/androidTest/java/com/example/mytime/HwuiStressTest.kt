@@ -19,7 +19,7 @@ class HwuiStressTest {
         val args = InstrumentationRegistry.getArguments()
         org.junit.Assume.assumeTrue(args.getString("forceCounterWrap") == "true")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.uiAutomation.executeShellCommand("am start -W -n com.example.mytime/.MainActivity")
+        instrumentation.uiAutomation.executeShellCommand("am start -W -n com.example.mytime/.MainActivity --ez prototype_legacy_hwui false")
             .use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
         val address = checkNotNull(HwuiCounterProbe.verifiedCounterAddress)
         val before = checkNotNull(HwuiCounterProbe.read())
@@ -34,13 +34,40 @@ class HwuiStressTest {
         org.junit.Assert.fail("Expected the system renderer to abort after counter wrap")
     }
 
+    @Test fun legacyBackendSurvivesTheSameCounterBoundary() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.uiAutomation.executeShellCommand(
+            "am start -W -n com.example.mytime/.MainActivity --ez prototype_legacy_hwui true")
+            .use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
+        Thread.sleep(2000)
+        assertTrue("Legacy renderer must leave the Skia counter idle", HwuiCounterProbe.read() == 0L)
+        val address = checkNotNull(HwuiCounterProbe.verifiedCounterAddress)
+        val boundary = 0xfffffc00L
+        try {
+            java.io.RandomAccessFile("/proc/self/mem", "rw").use { memory ->
+                memory.seek(address)
+                memory.writeInt(Integer.reverseBytes(boundary.toInt()))
+            }
+            Thread.sleep(15000)
+            assertTrue("Legacy rendering must bypass the counter at its failure boundary",
+                HwuiCounterProbe.read() == boundary)
+            android.util.Log.i("MeowLegacyBoundary", "Survived 15 seconds at counter=" + boundary)
+        } finally {
+            java.io.RandomAccessFile("/proc/self/mem", "rw").use { memory ->
+                memory.seek(address)
+                memory.writeInt(0)
+            }
+        }
+    }
+
     @Test fun measureClockCounterWithSelectedWeatherBackend() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = instrumentation.targetContext
         val isolated = InstrumentationRegistry.getArguments().getString("isolatedWeather") == "true"
         val intent = android.content.Intent(application, MainActivity::class.java)
             .putExtra("prototype_isolated_weather", isolated)
-        instrumentation.uiAutomation.executeShellCommand("am start -W -n com.example.mytime/.MainActivity")
+            .putExtra("prototype_legacy_hwui", false)
+        instrumentation.uiAutomation.executeShellCommand("am start -W -n com.example.mytime/.MainActivity --ez prototype_legacy_hwui false")
             .use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
         ActivityScenario.launch<MainActivity>(intent).use {
             Thread.sleep(3000)
@@ -62,7 +89,7 @@ class HwuiStressTest {
         val args = InstrumentationRegistry.getArguments()
         val seconds = (args.getString("stressSeconds")?.toIntOrNull() ?: 15).coerceIn(1, 600)
         val primitives = (args.getString("stressPrimitives")?.toIntOrNull() ?: 5000).coerceIn(1, 100000)
-        instrumentation.uiAutomation.executeShellCommand("am start -W -n com.example.mytime/.MainActivity")
+        instrumentation.uiAutomation.executeShellCommand("am start -W -n com.example.mytime/.MainActivity --ez prototype_legacy_hwui false")
             .use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var load: View
