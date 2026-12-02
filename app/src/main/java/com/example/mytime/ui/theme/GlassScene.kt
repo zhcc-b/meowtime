@@ -26,8 +26,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.PointMode
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.translate
@@ -42,6 +43,16 @@ import kotlin.math.roundToInt
 import kotlin.random.Random
 
 internal val GlassAccent = Color(0xFFB6DCD0)
+// Cache the fine glass texture as one small GPU tile instead of issuing one primitive per grain.
+private val GlassGrain: ImageBitmap by lazy {
+    val bitmap = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x0EFFFFFF }
+    val random = Random(41)
+    repeat(17) { canvas.drawCircle(random.nextFloat() * 128, random.nextFloat() * 128, 0.65f, paint) }
+    bitmap.asImageBitmap()
+}
+
 private data class GlassBackdrop(val clear: ImageBitmap, val frosted: ImageBitmap, val viewport: IntSize)
 private val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
 
@@ -75,11 +86,7 @@ internal fun Modifier.frostedGlass(
         }
         .clip(shape)
         .drawWithCache {
-            // Deterministic, low-contrast grain. Build only when this panel's size changes.
-            val random = Random(41)
-            val grain = List(((size.width * size.height) / 950f).toInt().coerceIn(8, 260)) {
-                Offset(random.nextFloat() * size.width, random.nextFloat() * size.height)
-            }
+            val grainBrush = ShaderBrush(ImageShader(GlassGrain, TileMode.Repeated, TileMode.Repeated))
             val wash = Brush.linearGradient(listOf(
                 Color.White.copy(alpha = whiteAlpha),
                 Color(0xFFCFDFDD).copy(alpha = whiteAlpha * 0.60f),
@@ -94,13 +101,7 @@ internal fun Modifier.frostedGlass(
                 drawRect(Color(0xFF0B1822).copy(alpha = shadeAlpha))
                 drawRect(wash)
                 if (selected) drawRect(GlassAccent.copy(alpha = 0.16f))
-                drawPoints(
-                    points = grain,
-                    pointMode = PointMode.Points,
-                    color = Color.White.copy(alpha = 0.055f),
-                    strokeWidth = 1.3f,
-                    cap = StrokeCap.Round
-                )
+                drawRect(grainBrush)
             }
         }
         .border(1.dp, Brush.linearGradient(listOf(
