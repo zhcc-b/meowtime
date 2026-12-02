@@ -176,7 +176,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
             while (isActive) {
                 val state = _uiState.value
                 DiagnosticLogger.snapshot("mode=${state.clockMode}, running=${state.timerRunning}, weather=${state.particleWeather}, theme=${state.activeThemePreset}, cats=${state.isCatSystemEnabled}, parallax=${state.isParallaxEnabled}")
-                delay(5 * 60_000L)
+                delay(60_000L)
             }
         }
     }

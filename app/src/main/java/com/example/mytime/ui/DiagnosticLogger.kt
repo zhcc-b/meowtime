@@ -35,15 +35,30 @@ object DiagnosticLogger {
             log("RECOVERY", "previous session=$previous; managedCrash=${prefs.getBoolean("crashed", false)}; last=${prefs.getString("snapshot", "unknown")}; lifecycle=${prefs.getString("lifecycle", "unknown")}; an unrecorded exit may be a system kill, native crash, or force-stop")
         }
         prefs.edit().putString("session", session).putBoolean("crashed", false).apply()
-        log("APP", "session=$session; sdk=${android.os.Build.VERSION.SDK_INT}; model=${android.os.Build.MODEL}")
+        log("APP", "pid=${android.os.Process.myPid()}; processStartElapsedMs=${android.os.Process.getStartElapsedRealtime()}; fingerprint=${android.os.Build.FINGERPRINT}; session=$session; sdk=${android.os.Build.VERSION.SDK_INT}; model=${android.os.Build.MODEL}")
     }
 
-    fun snapshot(state: String) {
+    private var previousCounter: Long? = null
+    private var previousCounterTime = 0L
+
+    @Synchronized fun snapshot(state: String) {
         val context = applicationContext ?: return
         val memory = android.os.Debug.MemoryInfo()
         android.os.Debug.getMemoryInfo(memory)
         val runtime = Runtime.getRuntime()
         val javaKb = (runtime.totalMemory() - runtime.freeMemory()) / 1024
+        val counter = HwuiCounterProbe.read()
+        val now = android.os.SystemClock.elapsedRealtime()
+        val previous = previousCounter
+        val rate = if (counter != null && previous != null && counter >= previous && now > previousCounterTime) {
+            (counter - previous) * 1000.0 / (now - previousCounterTime)
+        } else 0.0
+        val secondsToWrap = if (rate > 0.0 && counter != null) ((4294967296.0 - counter) / rate).toLong() else -1L
+        log("HWUI_COUNTER", "value=" + counter + "; opsPerSecond=" + rate +
+            "; estimatedSecondsToWrap=" + secondsToWrap + "; elapsedMs=" + now +
+            "; threads=" + File("/proc/self/task").list()?.size)
+        previousCounter = counter
+        previousCounterTime = now
         log("HEARTBEAT", "session=$session; $state; pssKb=${memory.totalPss}; javaKb=$javaKb; nativeKb=${android.os.Debug.getNativeHeapAllocatedSize() / 1024}")
         if (state != lastSnapshot) {
             lastSnapshot = state
