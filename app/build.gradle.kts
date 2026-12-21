@@ -53,6 +53,8 @@ dependencies {
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))
+    // 1.6.8 leaks a providersInvalidStack entry per root composition.
+    implementation("androidx.compose.runtime:runtime:1.7.8")
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.text)
     implementation(libs.androidx.ui.graphics)
