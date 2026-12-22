@@ -4,7 +4,7 @@ import kotlin.math.ceil
 
 internal data class CatViewport(val width: Int, val height: Int)
 
-// The bobcat extends ~1.4 model units from its pivot and stands 1.87 units tall.
+// Retain the original viewport budget for both curled and extended poses.
 // Allow room for animated limbs, turning and bobbing, plus the 2% ground margin.
 // Keep the buffer size constant while walking to avoid reallocating the swap chain.
 internal fun catViewport(width: Int, height: Int): CatViewport {

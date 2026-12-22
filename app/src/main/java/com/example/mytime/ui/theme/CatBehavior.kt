@@ -28,6 +28,7 @@ internal data class ClipSet(
     val walking: Int,
     val react: Int,
     val look: Int,
+    val sleep: Int,
     val blink: Int
 )
 

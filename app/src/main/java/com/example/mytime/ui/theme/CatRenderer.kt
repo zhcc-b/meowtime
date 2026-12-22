@@ -250,8 +250,8 @@ internal class CatRenderer(private val context: Context) {
         lightEntity = EntityManager.get().create().also { light ->
             LightManager.Builder(LightManager.Type.DIRECTIONAL)
                 .color(1.0f, 0.98f, 0.95f)
-                .intensity(18_000f)
-                .direction(0.5f, -1.0f, -0.8f)
+                .intensity(87_000f)
+                .direction(-0.22f, -0.65f, -1f)
                 .castShadows(false)
                 .build(eng, light)
             scene?.addEntity(light)
@@ -384,7 +384,7 @@ internal class CatRenderer(private val context: Context) {
         val tm = engine?.transformManager ?: return
 
         val definitions = listOf(
-            Triple("bobcat.glb", "bobcat", floatArrayOf(0.690f, 0.769f, 0.871f, 1f))  // #B0C4DE
+            Triple("vuena.glb", "vuena", floatArrayOf(1f, 1f, 1f, 1f))
         )
 
         definitions.forEachIndexed { index, (fileName, name, tint) ->
@@ -415,7 +415,7 @@ internal class CatRenderer(private val context: Context) {
             val box = asset.boundingBox
             val center = box.center
             val halfExtent = box.halfExtent
-            val modelScale = if (heightPx > widthPx) 0.82f else 0.5f
+            val modelScale = 1.47f // Leave clearance between the ears and the flip clock.
             val start = initialPoint(index)
             cats += CatActor(
                 name = name,
@@ -432,6 +432,7 @@ internal class CatRenderer(private val context: Context) {
                 modelHalfY = halfExtent[1],
                 modelScale = modelScale,
                 modelYawOffsetDeg = 90f,
+                yawDeg = -50f,
                 positionPx = PointF(start.x, start.y),
                 targetPx = PointF(start.x, start.y),
                 laneYPx = start.y,
@@ -474,38 +475,22 @@ internal class CatRenderer(private val context: Context) {
             1f
         )
         runCatching { material.setParameter("baseColorFactor", blended[0], blended[1], blended[2], blended[3]) }
-        runCatching { material.setParameter("emissiveFactor", tint[0] * 0.22f, tint[1] * 0.22f, tint[2] * 0.22f) }
+        runCatching { material.setParameter("emissiveFactor", 0.025f, 0.022f, 0.020f) }
         runCatching { material.setParameter("metallicFactor", 0f) }
         runCatching { material.setParameter("roughnessFactor", 0.92f) }
     }
 
     private fun resolveClips(animator: Animator?): ClipSet {
-        if (animator == null || animator.animationCount <= 0) return ClipSet(-1, -1, -1, -1, -1)
-        val names = (0 until animator.animationCount).associateWith { idx ->
-            runCatching { animator.getAnimationName(idx).lowercase() }.getOrDefault("")
-        }
-        val idle = pickClip(names, listOf("idle", "sit", "breath", "rest", "dance"), listOf("death", "die"))
-        val walk = pickClip(names, listOf("walk", "run", "move"))
-        val react = pickClip(
-            names,
-            listOf("react", "twitch", "ear", "blink", "meow", "yes", "no", "hit", "headbutt", "bite"),
-            listOf("death", "die")
-        )
-        val look = pickClip(names, listOf("look", "up", "head", "turn", "yes", "no"), listOf("death", "die"))
-        val blink = pickClip(names, listOf("blink", "yes", "no"), listOf("death", "die"))
+        val rig = requireNotNull(animator)
+        val clips = (0 until rig.animationCount).associateBy { rig.getAnimationName(it) }
         return ClipSet(
-            idle = if (idle >= 0) idle else 0,
-            walking = if (walk >= 0) walk else min(1, animator.animationCount - 1),
-            react = if (react >= 0) react else if (idle >= 0) idle else 0,
-            look = if (look >= 0) look else if (react >= 0) react else if (idle >= 0) idle else 0,
-            blink = if (blink >= 0) blink else if (react >= 0) react else if (look >= 0) look else if (idle >= 0) idle else 0
+            idle = clips.getValue("idle"),
+            walking = clips.getValue("walk"),
+            react = clips.getValue("headbutt"),
+            look = clips.getValue("idle_alt"),
+            sleep = clips.getValue("sleep"),
+            blink = clips.getValue("blink")
         )
-    }
-
-    private fun pickClip(names: Map<Int, String>, keys: List<String>, exclude: List<String> = emptyList()): Int {
-        return names.entries.firstOrNull { (_, name) ->
-            keys.any { key -> name.contains(key) } && exclude.none { bad -> name.contains(bad) }
-        }?.key ?: -1
     }
 
     private fun updateCats(dt: Float) {
@@ -785,12 +770,6 @@ internal class CatRenderer(private val context: Context) {
                 0.007f * sin(cat.animTimeSec * 13f)
             else -> 0f
         }
-        val blinkScaleY = if (cat.blinkDurationSec > 0f) {
-            val t = (cat.blinkElapsedSec / cat.blinkDurationSec).coerceIn(0f, 1f)
-            1f - 0.06f * pulseEase(t)
-        } else {
-            1f
-        }
         // Head sway: idle=gentle, doze=very slow droop, paused_walk=curious look-around
         val idleHeadTurn = when (cat.state) {
             CatState.IDLE   -> behavior.idleHeadTurnAmpDeg * sin(cat.animTimeSec * 0.8f)
@@ -804,7 +783,7 @@ internal class CatRenderer(private val context: Context) {
         }
         Matrix.translateM(transform, 0, 0f, y + walkBob + shiver, 0f)
         Matrix.rotateM(transform, 0, cat.yawDeg + cat.modelYawOffsetDeg + idleHeadTurn + reactHeadTurn, 0f, 1f, 0f)
-        Matrix.scaleM(transform, 0, cat.modelScale, cat.modelScale * breathe * blinkScaleY, cat.modelScale)
+        Matrix.scaleM(transform, 0, cat.modelScale, cat.modelScale * breathe, cat.modelScale)
         // Keep the source model's local pivot unchanged; vertical placement is controlled by world y offset.
 
         val carrierInst = tm.getInstance(cat.carrierEntity)
@@ -816,40 +795,31 @@ internal class CatRenderer(private val context: Context) {
     private fun applyAnimation(cat: CatActor) {
         val animator = cat.animator ?: return
         if (animator.animationCount <= 0) return
-        val baseClip = when (cat.state) {
-            CatState.IDLE, CatState.DOZING -> cat.clips.idle
-            CatState.GROOMING              -> cat.clips.react      // Groom reuses react animation, looped
-            CatState.STRETCHING            -> cat.clips.react      // Stretch plays react once
-            CatState.WALKING               -> cat.clips.walking
-            CatState.PAUSED_WALK           -> cat.clips.look       // Look around while paused
-            CatState.REACTING              -> if (cat.reactingLookAtClock) cat.clips.look else cat.clips.react
-        }.coerceIn(0, animator.animationCount - 1)
-        val clip = if ((cat.state == CatState.IDLE || cat.state == CatState.DOZING) && cat.blinkDurationSec > 0f) {
-            cat.clips.blink.coerceIn(0, animator.animationCount - 1)
-        } else {
-            baseClip
+        // Headbutt and blink only key the spine/head and eyelids respectively.
+        // Apply a complete pose first so unkeyed limbs never freeze mid-stride.
+        val clip = when (cat.state) {
+            CatState.DOZING -> cat.clips.sleep
+            CatState.WALKING -> cat.clips.walking
+            CatState.PAUSED_WALK -> cat.clips.look
+            CatState.REACTING -> if (cat.reactingLookAtClock) cat.clips.look else cat.clips.react
+            CatState.GROOMING, CatState.STRETCHING -> cat.clips.react
+            CatState.IDLE -> cat.clips.idle
         }
-
-        val duration = runCatching { animator.getAnimationDuration(clip) }.getOrElse { 1f }.coerceAtLeast(0.1f)
+        val duration = animator.getAnimationDuration(clip).coerceAtLeast(0.1f)
         val time = when (cat.state) {
-            CatState.REACTING -> {
-                val raw = (cat.stateElapsedSec / duration).coerceIn(0f, 1f)
-                easeInOut(raw) * duration
-            }
-            CatState.IDLE, CatState.DOZING -> {
-                if (cat.blinkDurationSec > 0f) {
-                    (cat.blinkElapsedSec / cat.blinkDurationSec).coerceIn(0f, 1f) * duration
-                } else {
-                    cat.animTimeSec % duration
-                }
-            }
-            CatState.STRETCHING -> {
-                // Play react clip once from start to end, then hold last frame
-                (cat.stretchingDurationSec / cat.stretchingTargetSec.coerceAtLeast(0.1f)).coerceIn(0f, 1f) * duration
-            }
+            CatState.REACTING -> easeInOut((cat.stateElapsedSec / duration).coerceIn(0f, 1f)) * duration
+            CatState.STRETCHING -> (cat.stretchingDurationSec / cat.stretchingTargetSec.coerceAtLeast(0.1f))
+                .coerceIn(0f, 1f) * duration
             else -> cat.animTimeSec % duration
         }
+        if (clip == cat.clips.react) {
+            animator.applyAnimation(cat.clips.idle, cat.animTimeSec % animator.getAnimationDuration(cat.clips.idle))
+        }
         animator.applyAnimation(clip, time)
+        if (cat.state == CatState.IDLE && cat.blinkDurationSec > 0f) {
+            val progress = (cat.blinkElapsedSec / cat.blinkDurationSec).coerceIn(0f, 1f)
+            animator.applyAnimation(cat.clips.blink, progress * animator.getAnimationDuration(cat.clips.blink))
+        }
         animator.updateBoneMatrices()
     }
 
@@ -933,10 +903,6 @@ internal class CatRenderer(private val context: Context) {
         return x * x * (3f - 2f * x)
     }
 
-    private fun pulseEase(t: Float): Float {
-        val x = t.coerceIn(0f, 1f)
-        return sin(x * PI).toFloat()
-    }
 
     private fun rotateToward(currentDeg: Float, targetDeg: Float, maxStepDeg: Float): Float {
         val delta = (((targetDeg - currentDeg) + 540f) % 360f) - 180f
