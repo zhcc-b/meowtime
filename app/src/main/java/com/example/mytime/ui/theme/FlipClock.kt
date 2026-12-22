@@ -1,7 +1,5 @@
 package com.example.mytime.ui.theme
 
-import io.github.itshedimisawi.vitro.glassBackdrop
-
 import android.content.res.Configuration
 import android.graphics.RectF
 import androidx.activity.compose.BackHandler
@@ -130,7 +128,6 @@ fun FlipClockScreen(
     GlassScene(night = isNightTheme) {
         // 1. 背景层
         val backgroundModifier = Modifier
-            .glassBackdrop(LocalDockBackdrop.current)
             .fillMaxSize()
             .graphicsLayer(
                 scaleX = 1.25f,
