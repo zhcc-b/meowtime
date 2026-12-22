@@ -54,6 +54,9 @@ private val GlassGrain: ImageBitmap by lazy {
 }
 
 private data class GlassBackdrop(val clear: ImageBitmap, val frosted: ImageBitmap, val viewport: IntSize)
+internal val LocalDockBackdrop = staticCompositionLocalOf<io.github.itshedimisawi.vitro.GlassBackdrop> {
+    error("Dock requires GlassScene")
+}
 private val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
 
 /** Two small immutable images, recreated only when the viewport or night palette changes. */
@@ -63,7 +66,8 @@ internal fun GlassScene(night: Boolean, content: @Composable BoxScope.() -> Unit
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val viewport = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
         val backdrop = remember(viewport, night) { createBackdrop(viewport, night) }
-        CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+        val dockSource = io.github.itshedimisawi.vitro.rememberGlassBackdrop()
+        CompositionLocalProvider(LocalGlassBackdrop provides backdrop, LocalDockBackdrop provides dockSource) {
             content()
         }
     }

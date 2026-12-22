@@ -1,5 +1,8 @@
 package com.example.mytime.ui.theme
 
+import io.github.itshedimisawi.vitro.Glass
+import io.github.itshedimisawi.vitro.GlassAppearance
+import io.github.itshedimisawi.vitro.glassEffect
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -39,10 +42,16 @@ internal fun GlassModeDock(
     modifier: Modifier = Modifier,
     compact: Boolean = false
 ) {
+    val source = LocalDockBackdrop.current
     val shape = RoundedCornerShape(percent = 50)
     BoxWithConstraints(
         modifier.height(if (compact) 48.dp else 56.dp)
-            .frostedGlass(shape, whiteAlpha = 0.10f)
+            .glassEffect(
+                source,
+                Glass.Regular.copy(appearance = GlassAppearance.Dark, blurRadius = 12.dp)
+                    .interactive(),
+                shape
+            )
     ) {
         val cellWidth = maxWidth / ClockMode.entries.size
         val target = cellWidth * ClockMode.entries.indexOf(currentMode)
@@ -50,7 +59,7 @@ internal fun GlassModeDock(
         Box(
             Modifier.offset(x = position).width(cellWidth).fillMaxHeight()
                 .clip(shape)
-                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.26f), GlassAccent.copy(alpha = 0.20f))))
+                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.32f), GlassAccent.copy(alpha = 0.16f))))
                 .border(1.dp, Color.White.copy(alpha = 0.34f), shape)
         )
         Row(Modifier.fillMaxSize().selectableGroup()) {
