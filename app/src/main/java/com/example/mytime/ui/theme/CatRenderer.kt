@@ -56,6 +56,7 @@ internal class CatRenderer(private val context: Context) {
     private var resourceLoader: ResourceLoader? = null
     private var materialProvider: MaterialProvider? = null
 
+    val catCenterPx: Float get() = cats.firstOrNull()?.positionPx?.x ?: 0f
     private var widthPx = 1
     private var heightPx = 1
     private var pendingWidthPx = 0
@@ -267,12 +268,17 @@ internal class CatRenderer(private val context: Context) {
         orthoHalfWidth = 3.2f
         orthoHalfHeight = (orthoHalfWidth / aspect).toFloat()
 
+        // Crop the original orthographic frustum, keeping the same pixels per world
+        // unit and ground line. The parent moves the texture in screen coordinates.
+        val crop = catViewport(widthPx, heightPx)
+        val unitsPerPixel = 2.0 * orthoHalfWidth / widthPx
+        val halfCropWidth = crop.width * unitsPerPixel / 2
         camera?.setProjection(
             Camera.Projection.ORTHO,
-            -orthoHalfWidth.toDouble(),
-            orthoHalfWidth.toDouble(),
+            -halfCropWidth,
+            halfCropWidth,
             -orthoHalfHeight.toDouble(),
-            orthoHalfHeight.toDouble(),
+            crop.height * unitsPerPixel - orthoHalfHeight,
             0.1,
             25.0
         )
@@ -281,7 +287,7 @@ internal class CatRenderer(private val context: Context) {
             0.0, 0.0, 0.0,
             0.0, 1.0, 0.0
         )
-        view?.viewport = Viewport(0, 0, widthPx, heightPx)
+        view?.viewport = Viewport(0, 0, crop.width, crop.height)
         initializeCatPositionsIfNeeded()
     }
 
@@ -750,7 +756,6 @@ internal class CatRenderer(private val context: Context) {
         val tm = eng.transformManager
         val behavior = behaviorProfile()
 
-        val x = ((cat.positionPx.x / widthPx) - 0.5f) * 2f * orthoHalfWidth
         // Ground the cat by model feet instead of pivot so it always stays near screen bottom.
         val minModelY = cat.modelCenterY - cat.modelHalfY
         val groundMargin = orthoHalfHeight * 0.04f
@@ -797,7 +802,7 @@ internal class CatRenderer(private val context: Context) {
             CatState.PAUSED_WALK -> behavior.idleHeadTurnAmpDeg * 1.5f * sin(cat.animTimeSec * 1.2f)
             else                 -> 0f
         }
-        Matrix.translateM(transform, 0, x, y + walkBob + shiver, 0f)
+        Matrix.translateM(transform, 0, 0f, y + walkBob + shiver, 0f)
         Matrix.rotateM(transform, 0, cat.yawDeg + cat.modelYawOffsetDeg + idleHeadTurn + reactHeadTurn, 0f, 1f, 0f)
         Matrix.scaleM(transform, 0, cat.modelScale, cat.modelScale * breathe * blinkScaleY, cat.modelScale)
         // Keep the source model's local pivot unchanged; vertical placement is controlled by world y offset.

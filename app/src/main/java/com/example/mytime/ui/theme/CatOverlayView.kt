@@ -9,6 +9,7 @@ import android.graphics.SurfaceTexture
 import android.os.Handler
 import android.os.Looper
 import android.view.Choreographer
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
@@ -38,6 +39,7 @@ internal class CatOverlayView(context: Context) : FrameLayout(context) {
         override fun doFrame(frameTimeNanos: Long) {
             if (!isAttached || !isEnabledCats || !loopRunning) return
             renderer.render(frameTimeNanos)
+            textureView.translationX = renderer.catCenterPx - textureView.left - textureView.width * 0.5f
             // Do not wake for every display vsync.  On older devices this overlay otherwise
             // keeps the CPU/GPU busy even while the cats are resting.
             val delayMs = (renderer.targetFrameIntervalNs.get() / 1_000_000L)
@@ -68,7 +70,21 @@ internal class CatOverlayView(context: Context) : FrameLayout(context) {
         isFocusable = false
         setBackgroundColor(android.graphics.Color.TRANSPARENT)
         setupTextureView()
-        addView(textureView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(textureView, LayoutParams(1, 1, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val crop = catViewport(measuredWidth, measuredHeight)
+        textureView.measure(
+            MeasureSpec.makeMeasureSpec(crop.width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(crop.height, MeasureSpec.EXACTLY)
+        )
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        renderer.onSurfaceResized(w, h)
     }
 
     private fun setupTextureView() {
@@ -86,11 +102,11 @@ internal class CatOverlayView(context: Context) : FrameLayout(context) {
             override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
                 releaseRenderSurface()
                 renderSurface = Surface(surfaceTexture)
-                renderer.attachSurface(renderSurface!!, width, height)
+                renderer.attachSurface(renderSurface!!, this@CatOverlayView.width, this@CatOverlayView.height)
             }
 
             override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-                renderer.onSurfaceResized(width, height)
+                renderer.onSurfaceResized(this@CatOverlayView.width, this@CatOverlayView.height)
             }
 
             override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
@@ -130,7 +146,7 @@ internal class CatOverlayView(context: Context) : FrameLayout(context) {
             val surfaceTexture = textureView.surfaceTexture
             if (surfaceTexture != null) {
                 renderSurface = Surface(surfaceTexture)
-                renderer.attachSurface(renderSurface!!, textureView.width, textureView.height)
+                renderer.attachSurface(renderSurface!!, width, height)
             }
         }
         registerClockReceiver()
