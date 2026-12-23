@@ -1,6 +1,6 @@
 package com.example.mytime
 
-import com.example.mytime.ui.LocationRecoveryPolicy
+import com.example.mytime.weather.LocationRecoveryPolicy
 import org.junit.Assert.*
 import org.junit.Test
 

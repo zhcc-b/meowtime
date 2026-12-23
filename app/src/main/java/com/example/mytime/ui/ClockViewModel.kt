@@ -1,6 +1,5 @@
 package com.example.mytime.ui
 
-import android.annotation.SuppressLint
 import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -10,18 +9,13 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.location.Geocoder
-import android.location.Location
-import android.location.LocationManager
 import android.media.MediaPlayer
 import android.media.audiofx.LoudnessEnhancer
 import android.os.BatteryManager
-import android.os.Build
-import android.os.Looper
 import android.os.SystemClock
 import android.text.format.DateFormat
-import androidx.core.content.ContextCompat
 import androidx.compose.ui.geometry.Offset
+import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -31,37 +25,27 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mytime.R
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
-import com.google.android.gms.tasks.CancellationTokenSource
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.currentCoroutineContext
+import com.example.mytime.weather.LocationRecoveryPolicy
+import com.example.mytime.weather.WeatherRepository
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
-import java.time.ZonedDateTime
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.time.format.TextStyle
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.Locale
-import org.json.JSONObject
-import kotlin.coroutines.resume
-import kotlin.math.abs
-import kotlin.random.Random
 
 private val Context.dataStore by preferencesDataStore(name = "clock_settings")
 
@@ -97,7 +81,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         get() = getApplication<Application>().applicationContext
     private val sensorManager = application.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-    private val fusedLocationClient by lazy { LocationServices.getFusedLocationProviderClient(appContext) }
+    private val weather = WeatherRepository(appContext)
     private val locale = Locale.getDefault()
     private val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
     private val amPmFormatter = DateTimeFormatter.ofPattern("a", locale)
@@ -105,8 +89,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
 
     private var basePitch: Float? = null
     private var baseRoll: Float? = null
-    private var deviceLatitude: Double? = null
-    private var deviceLongitude: Double? = null
     private var smoothParallax = Offset.Zero
     private var lastSensorUpdateTimeMs = 0L
     private var locationJob: Job? = null
@@ -567,126 +549,24 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
 
     private fun stopTimerAlertSound() { AlertPlaybackService.stop(appContext, AlertKind.TIMER) }
 
-    fun isNetworkLocationFallbackAllowed(): Boolean =
-        appContext.getSharedPreferences("weather_location", Context.MODE_PRIVATE)
-            .getBoolean("allowNetworkLocation", false)
+    fun isNetworkLocationFallbackAllowed() = weather.provider.isNetworkLocationFallbackAllowed()
 
     fun allowNetworkLocationFallback() {
-        appContext.getSharedPreferences("weather_location", Context.MODE_PRIVATE)
-            .edit().putBoolean("allowNetworkLocation", true).apply()
+        weather.provider.allowNetworkLocationFallback()
         retryLocation()
-    }
-
-    private fun fetchNetworkCity(): Pair<Location, String>? {
-        if (!appContext.getSharedPreferences("weather_location", Context.MODE_PRIVATE)
-                .getBoolean("allowNetworkLocation", false)) return null
-        val connection = URL("https://ipapi.co/json/").openConnection() as HttpURLConnection
-        return try {
-            connection.setRequestProperty("User-Agent", "MeowClock/1.1")
-            connection.setRequestProperty("Accept", "application/json")
-            connection.connectTimeout = 6_000
-            connection.readTimeout = 6_000
-            val status = connection.responseCode
-            if (status !in 200..299) {
-                DiagnosticLogger.log("LOCATION", "IP city service HTTP $status")
-                return null
-            }
-            val response = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
-            val latitude = response.optDouble("latitude", Double.NaN)
-            val longitude = response.optDouble("longitude", Double.NaN)
-            if (response.optBoolean("error") || !LocationRecoveryPolicy.validCoordinates(latitude, longitude)) return null
-            val city = response.optString("city").ifBlank { response.optString("region") }
-            if (city.isBlank()) return null
-            val location = Location("ip").apply {
-                this.latitude = latitude
-                this.longitude = longitude
-                accuracy = 25_000f
-                time = System.currentTimeMillis()
-            }
-            DiagnosticLogger.log("LOCATION", "city-level IP fallback succeeded")
-            location to city.uppercase(locale)
-        } catch (error: Exception) {
-            DiagnosticLogger.log("LOCATION", "city-level IP fallback failed", error)
-            null
-        } finally {
-            connection.disconnect()
-        }
     }
 
     fun retryLocation() {
         if (locationJob?.isActive == true) return
         locationRetryAttempt = 0
-        fetchLocation(hasLocationPermission = hasDeviceLocationPermission())
-    }
-
-    private fun hasDeviceLocationPermission(): Boolean =
-        appContext.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
-            appContext.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-
-    private fun restoreWeatherLocation() {
-        if (deviceLatitude != null) return
-        val prefs = appContext.getSharedPreferences("weather_location", Context.MODE_PRIVATE)
-        if (!LocationRecoveryPolicy.isCacheFresh(prefs.getLong("savedAt", 0L), System.currentTimeMillis())) return
-        val lat = java.lang.Double.longBitsToDouble(prefs.getLong("latitude", java.lang.Double.doubleToLongBits(Double.NaN)))
-        val lon = java.lang.Double.longBitsToDouble(prefs.getLong("longitude", java.lang.Double.doubleToLongBits(Double.NaN)))
-        if (!LocationRecoveryPolicy.validCoordinates(lat, lon)) return
-        deviceLatitude = lat
-        deviceLongitude = lon
-        val city = prefs.getString("city", null)?.removeSuffix("（大致位置）")?.removeSuffix(" (approx.)")
-        _uiState.update { it.copy(location = city ?: appContext.getString(R.string.location_cached)) }
-        DiagnosticLogger.log("LOCATION", "restored recent successful location")
+        fetchLocation(hasLocationPermission = weather.provider.hasDeviceLocationPermission())
     }
 
     fun fetchLocation(hasLocationPermission: Boolean) {
         locationJob?.cancel()
         locationJob = viewModelScope.launch(Dispatchers.IO) {
-            restoreWeatherLocation()
-            val hadLocation = deviceLatitude != null
-            DiagnosticLogger.log("LOCATION", "refresh requested; permission=$hasLocationPermission; cached=$hadLocation")
-            _uiState.update { it.copy(isLocationRefreshing = true,
-                location = if (hadLocation) it.location else appContext.getString(R.string.location_loading)) }
-            try {
-                // Cached coordinates keep weather usable while a fresh fix is attempted.
-                if (hadLocation && _uiState.value.temperatureCelsius == null) fetchAndApplyWeather()
-                var location = try {
-                    withTimeoutOrNull(20_000L) {
-                        if (hasLocationPermission) fetchDeviceLocation() else null
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    DiagnosticLogger.log("LOCATION", "request failed", error)
-                    null
-                }
-                currentCoroutineContext().ensureActive()
-                val networkCity = if (location == null) fetchNetworkCity() else null
-                currentCoroutineContext().ensureActive()
-                if (networkCity != null) location = networkCity.first
-                if (location != null) {
-                    deviceLatitude = location.latitude
-                    deviceLongitude = location.longitude
-                    // Weather needs coordinates, not a working Android geocoder.
-                    _uiState.update { it.copy(location = appContext.getString(R.string.location_resolved)) }
-                    fetchAndApplyWeather()
-                    currentCoroutineContext().ensureActive()
-                    val city = networkCity?.second ?: withTimeoutOrNull(6_000L) { reverseGeocodeCity(location) }
-                    currentCoroutineContext().ensureActive()
-                    val label = city?.uppercase(locale) ?: appContext.getString(R.string.location_resolved)
-                    _uiState.update { it.copy(location = label) }
-                    appContext.getSharedPreferences("weather_location", Context.MODE_PRIVATE).edit()
-                        .putLong("latitude", java.lang.Double.doubleToLongBits(location.latitude))
-                        .putLong("longitude", java.lang.Double.doubleToLongBits(location.longitude))
-                        .putLong("savedAt", System.currentTimeMillis()).putString("city", label).apply()
-                    DiagnosticLogger.log("LOCATION", "resolved; provider=${location.provider}; cityAvailable=${city != null}")
-                } else {
-                    // A failed refresh must never erase the last working coordinates/weather.
-                    if (!hadLocation) _uiState.update { it.copy(location = appContext.getString(R.string.location_unavailable)) }
-                    DiagnosticLogger.log("LOCATION", "no fix; retaining previous weather; automatic retry enabled")
-                }
-                if (deviceLatitude != null && isAppActive) startWeatherRefresh()
-            } finally {
-                // Only this active attempt owns the loading indicator.
-                if (currentCoroutineContext().isActive) _uiState.update { it.copy(isLocationRefreshing = false) }
+            weather.refresh(hasLocationPermission, _uiState) {
+                if (isAppActive) startWeatherRefresh()
             }
         }
     }
@@ -697,62 +577,15 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
             while (isActive) {
                 delay(LocationRecoveryPolicy.retryDelayMillis(locationRetryAttempt))
                 if (locationJob?.isActive == true) continue
-                if (deviceLatitude == null || _uiState.value.weatherRefreshFailed || _uiState.value.temperatureCelsius == null) {
+                if (!weather.hasLocation || _uiState.value.weatherRefreshFailed || _uiState.value.temperatureCelsius == null) {
                     locationRetryAttempt++
                     DiagnosticLogger.log("LOCATION", "automatic retry attempt=$locationRetryAttempt")
-                    if (deviceLatitude != null) {
-                        locationJob = viewModelScope.launch(Dispatchers.IO) { fetchAndApplyWeather() }
+                    if (weather.hasLocation) {
+                        locationJob = viewModelScope.launch(Dispatchers.IO) { weather.fetchAndApplyWeather(_uiState) }
                     } else {
-                        fetchLocation(hasDeviceLocationPermission())
+                        fetchLocation(weather.provider.hasDeviceLocationPermission())
                     }
                 }
-            }
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private suspend fun fetchDeviceLocation(): Location? {
-        val manager = appContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val providers = manager.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }
-        DiagnosticLogger.log("LOCATION", "enabled providers=${providers.joinToString()}; geocoder=${Geocoder.isPresent()}")
-        val cached = providers.mapNotNull { provider ->
-            runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
-        }.filter { location ->
-            val age = SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos
-            age in 0..java.util.concurrent.TimeUnit.HOURS.toNanos(6)
-        }.minByOrNull { it.accuracy }
-        if (cached != null) return cached
-        // Try all available Android providers, not just the single provider picked by Criteria.
-        val systemFix = withTimeoutOrNull(10_000L) { requestFreshLocation(manager) }
-        if (systemFix != null) return systemFix
-        DiagnosticLogger.log("LOCATION", "system providers produced no fix; trying Google balanced location")
-        return try {
-            requestGoogleFusedLocation()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            DiagnosticLogger.log("LOCATION", "Google location unavailable", error)
-            null
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private suspend fun requestGoogleFusedLocation(): Location? {
-        return withTimeoutOrNull(GOOGLE_LOCATION_TIMEOUT_MS) {
-            suspendCancellableCoroutine { continuation ->
-                val cancellationToken = CancellationTokenSource()
-                continuation.invokeOnCancellation { cancellationToken.cancel() }
-                fusedLocationClient
-                    .getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, cancellationToken.token)
-                    .addOnSuccessListener { location ->
-                        if (continuation.isActive) continuation.resume(location)
-                    }
-                    .addOnFailureListener {
-                        if (continuation.isActive) continuation.resume(null)
-                    }
-                    .addOnCanceledListener {
-                        if (continuation.isActive) continuation.resume(null)
-                    }
             }
         }
     }
@@ -762,7 +595,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         weatherJob = viewModelScope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(WEATHER_REFRESH_INTERVAL_MS)
-                fetchAndApplyWeather()
+                weather.fetchAndApplyWeather(_uiState)
             }
         }
     }
@@ -771,185 +604,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         weatherJob?.cancel()
         weatherJob = null
     }
-
-    private suspend fun fetchAndApplyWeather() {
-        val latitude = deviceLatitude ?: return
-        val longitude = deviceLongitude ?: return
-        val weather = fetchWeatherFromApi(latitude, longitude)
-        currentCoroutineContext().ensureActive()
-        if (weather == null) {
-            _uiState.update { it.copy(weatherRefreshFailed = true) }
-            DiagnosticLogger.log("WEATHER", "request failed; will retry automatically")
-            return
-        }
-        _uiState.update {
-            it.copy(
-                weatherRefreshFailed = false,
-                realWeather = weather.particleWeather,
-                temperatureCelsius = weather.temperatureCelsius,
-                apparentTemperatureCelsius = weather.apparentTemperatureCelsius,
-                hourlyForecast = weather.hourlyForecast
-            )
-        }
-        DiagnosticLogger.log(
-            "WEATHER",
-            "updated; effect=${weather.particleWeather}, temp=${weather.temperatureCelsius}, apparent=${weather.apparentTemperatureCelsius}"
-        )
-    }
-
-    private data class LiveWeather(
-        val particleWeather: ParticleWeather,
-        val temperatureCelsius: Double?,
-        val apparentTemperatureCelsius: Double?,
-        val windSpeedKmh: Double?,
-        val windGustKmh: Double?,
-        val hourlyForecast: List<HourlyForecast>
-    )
-
-    private fun fetchWeatherFromApi(latitude: Double, longitude: Double): LiveWeather? {
-        val connection = runCatching {
-            URL(
-                "https://api.open-meteo.com/v1/forecast?latitude=$latitude" +
-                    "&longitude=$longitude&current=weather_code,temperature_2m,apparent_temperature" +
-                    ",wind_speed_10m,wind_gusts_10m" +
-                    "&hourly=temperature_2m,weather_code&forecast_days=1&timezone=auto" +
-                    "&temperature_unit=celsius"
-            ).openConnection() as HttpURLConnection
-        }.getOrNull() ?: return null
-
-        return try {
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 10_000
-            connection.inputStream.bufferedReader().use { reader ->
-                val response = JSONObject(reader.readText())
-                val current = response.getJSONObject("current")
-                val windSpeedKmh = current.optDouble("wind_speed_10m", Double.NaN).takeIf { it.isFinite() }
-                val windGustKmh = current.optDouble("wind_gusts_10m", Double.NaN).takeIf { it.isFinite() }
-                val mappedWeather = wmoCodeToParticleWeather(current.getInt("weather_code"))
-                LiveWeather(
-                    particleWeather = mappedWeather.withWindOverride(windSpeedKmh, windGustKmh),
-                    temperatureCelsius = current.optDouble("temperature_2m", Double.NaN).takeIf { it.isFinite() },
-                    apparentTemperatureCelsius = current.optDouble("apparent_temperature", Double.NaN)
-                        .takeIf { it.isFinite() },
-                    windSpeedKmh = windSpeedKmh,
-                    windGustKmh = windGustKmh,
-                    hourlyForecast = parseHourlyForecast(response)
-                )
-            }
-        } catch (error: Exception) {
-            DiagnosticLogger.log("WEATHER", "API failed", error)
-            null
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun parseHourlyForecast(response: JSONObject): List<HourlyForecast> {
-        val hourly = response.optJSONObject("hourly") ?: return emptyList()
-        val times = hourly.optJSONArray("time") ?: return emptyList()
-        val temperatures = hourly.optJSONArray("temperature_2m") ?: return emptyList()
-        val codes = hourly.optJSONArray("weather_code") ?: return emptyList()
-        val size = minOf(times.length(), temperatures.length(), codes.length())
-        val nowKey = LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0).toString()
-        val firstUpcoming = (0 until size).firstOrNull { times.getString(it) >= nowKey } ?: return emptyList()
-        return listOf(firstUpcoming, firstUpcoming + 4)
-            .filter { it < size }
-            .map { index ->
-                HourlyForecast(
-                    time = times.getString(index).substringAfter('T'),
-                    weather = wmoCodeToParticleWeather(codes.getInt(index)),
-                    temperatureCelsius = temperatures.getDouble(index)
-                )
-            }
-    }
-
-    private fun wmoCodeToParticleWeather(code: Int): ParticleWeather = when (code) {
-        0, 1 -> ParticleWeather.SUNNY
-        2, 3 -> ParticleWeather.CLOUDY
-        45, 48 -> ParticleWeather.FOG
-        51, 53, 61, 80 -> ParticleWeather.DRIZZLE
-        55, 56, 57, 63, 65, 66, 67, 81, 82, 95 -> ParticleWeather.RAIN
-        71, 73, 77, 85 -> ParticleWeather.SNOW
-        75, 86 -> ParticleWeather.BLIZZARD
-        96, 99 -> ParticleWeather.HAIL
-        else -> ParticleWeather.CLOUDY
-    }
-
-    private fun ParticleWeather.withWindOverride(windSpeedKmh: Double?, windGustKmh: Double?): ParticleWeather {
-        val isWindy = (windSpeedKmh ?: 0.0) >= WIND_EFFECT_SPEED_KMH ||
-            (windGustKmh ?: 0.0) >= WIND_EFFECT_GUST_KMH
-        return if (isWindy && this in setOf(ParticleWeather.SUNNY, ParticleWeather.CLOUDY, ParticleWeather.FOG)) {
-            ParticleWeather.WIND
-        } else {
-            this
-        }
-    }
-
-    @SuppressLint("MissingPermission", "Deprecated")
-    private suspend fun requestFreshLocation(locationManager: LocationManager): Location? =
-        suspendCancellableCoroutine { continuation ->
-            val providers = locationManager.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }
-            if (providers.isEmpty()) {
-                DiagnosticLogger.log("LOCATION", "no active system location providers")
-                continuation.resume(null)
-                return@suspendCancellableCoroutine
-            }
-            val listener = object : android.location.LocationListener {
-                override fun onLocationChanged(location: Location) {
-                    if (continuation.isActive) {
-                        locationManager.removeUpdates(this)
-                        continuation.resume(location)
-                    }
-                }
-                @Deprecated("Deprecated in Java")
-                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
-                override fun onProviderEnabled(provider: String) = Unit
-                override fun onProviderDisabled(provider: String) = Unit
-            }
-            continuation.invokeOnCancellation { runCatching { locationManager.removeUpdates(listener) } }
-            // Register on the same looper as callbacks to avoid leaving a late listener behind.
-            android.os.Handler(Looper.getMainLooper()).post {
-                if (!continuation.isActive) return@post
-                var registered = 0
-                for (provider in providers) {
-                    try {
-                        locationManager.requestLocationUpdates(provider, 1000L, 0f, listener, Looper.getMainLooper())
-                        registered++
-                    } catch (error: Exception) {
-                        DiagnosticLogger.log("LOCATION", "provider registration failed: $provider", error)
-                    }
-                }
-                if (!continuation.isActive) locationManager.removeUpdates(listener)
-                else if (registered == 0) continuation.resume(null)
-            }
-        }
-
-    private suspend fun reverseGeocodeCity(location: Location): String? =
-        suspendCancellableCoroutine { continuation ->
-            // A legacy Geocoder Binder call may never return. Use one bounded worker,
-            // with no queue, so repeated refreshes cannot leak threads or queued requests.
-            val geocoder = Geocoder(appContext, locale)
-            val latitude = location.latitude
-            val longitude = location.longitude
-            try {
-                geocodeExecutor.execute {
-                    val city = try {
-                        @Suppress("DEPRECATION")
-                        val addresses = geocoder.getFromLocation(
-                            latitude, longitude, 1
-                        )
-                        addresses?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea }
-                    } catch (error: Exception) {
-                        DiagnosticLogger.log("LOCATION", "city lookup failed", error)
-                        null
-                    }
-                    if (continuation.isActive) continuation.resume(city)
-                }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {
-                DiagnosticLogger.log("LOCATION", "city lookup busy; skipped")
-                continuation.resume(null)
-            }
-        }
 
     fun playAudio() {
         if (mediaPlayer == null) {
@@ -1339,7 +993,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
             startDiagnostics()
             startLocationRecovery()
             registerRotationSensorIfNeeded()
-            if (deviceLatitude != null && deviceLongitude != null) startWeatherRefresh()
+            if (weather.hasLocation) startWeatherRefresh()
         } else {
             stopClockTicker()
             locationRetryJob?.cancel()
@@ -1433,15 +1087,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     private companion object {
-        val geocodeExecutor = java.util.concurrent.ThreadPoolExecutor(
-            0, 1, 30L, java.util.concurrent.TimeUnit.SECONDS,
-            java.util.concurrent.SynchronousQueue<Runnable>(),
-            java.util.concurrent.ThreadFactory { task -> Thread(task, "MeowCityLookup").apply { isDaemon = true } }
-        )
         const val PARALLAX_UPDATE_INTERVAL_MS = 100L
-        const val GOOGLE_LOCATION_TIMEOUT_MS = 8_000L
-        const val WIND_EFFECT_SPEED_KMH = 25.0
-        const val WIND_EFFECT_GUST_KMH = 40.0
     }
 
     override fun onCleared() {
