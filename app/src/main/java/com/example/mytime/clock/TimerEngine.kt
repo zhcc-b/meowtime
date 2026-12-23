@@ -6,6 +6,56 @@ import com.example.mytime.ui.EdgeLightMode
 import com.example.mytime.ui.PomodoroPhase
 
 internal object TimerEngine {
+    fun selectMode(state: ClockState, mode: ClockMode, message: String): ClockState =
+        when (mode) {
+            ClockMode.CLOCK -> state.copy(clockMode = mode, timerRunning = false, companionMessage = message)
+            ClockMode.POMODORO -> state.copy(
+                clockMode = mode,
+                timerRunning = false,
+                pomodoroPhase = PomodoroPhase.FOCUS,
+                pomodoroRemainingSeconds = state.pomodoroFocusMinutes * 60,
+                companionMessage = message
+            )
+            ClockMode.COUNTDOWN -> state.copy(
+                clockMode = mode,
+                timerRunning = false,
+                countdownRemainingSeconds = state.countdownDurationMinutes * 60,
+                companionMessage = message
+            )
+            ClockMode.STOPWATCH -> state.copy(
+                clockMode = mode,
+                timerRunning = false,
+                stopwatchElapsedSeconds = 0,
+                companionMessage = message
+            )
+        }
+
+    fun withFocusMinutes(state: ClockState, next: Int): ClockState =
+        state.copy(
+            pomodoroFocusMinutes = next,
+            pomodoroRemainingSeconds = if (!state.timerRunning && state.pomodoroPhase == PomodoroPhase.FOCUS) {
+                next * 60
+            } else {
+                state.pomodoroRemainingSeconds
+            }
+        )
+
+    fun withBreakMinutes(state: ClockState, next: Int): ClockState =
+        state.copy(
+            pomodoroBreakMinutes = next,
+            pomodoroRemainingSeconds = if (!state.timerRunning && state.pomodoroPhase == PomodoroPhase.BREAK) {
+                next * 60
+            } else {
+                state.pomodoroRemainingSeconds
+            }
+        )
+
+    fun withCountdownMinutes(state: ClockState, next: Int): ClockState =
+        state.copy(
+            countdownDurationMinutes = next,
+            countdownRemainingSeconds = if (!state.timerRunning) next * 60 else state.countdownRemainingSeconds
+        )
+
     enum class ModeMessage {
         FOCUS_DONE,
         BREAK_DONE,

@@ -19,6 +19,7 @@ import com.example.mytime.alarm.AlarmController
 import com.example.mytime.audio.AudioController
 import com.example.mytime.clock.ClockTicker
 import com.example.mytime.clock.ClockTicker.ClockTickerSideEffects
+import com.example.mytime.clock.TimerEngine
 import com.example.mytime.settings.PreferenceKeys
 import com.example.mytime.settings.SettingsStore
 import com.example.mytime.settings.applyThemePresetProfile
@@ -245,31 +246,17 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
         persistSetting { this[PreferenceKeys.selectedFont] = font.name }
     }
 
-    fun setClockMode(mode: ClockMode) {
-        _uiState.update { state ->
-            when (mode) {
-                ClockMode.CLOCK -> state.copy(clockMode = mode, timerRunning = false, companionMessage = appContext.getString(R.string.mode_clock))
-                ClockMode.POMODORO -> state.copy(
-                    clockMode = mode,
-                    timerRunning = false,
-                    pomodoroPhase = PomodoroPhase.FOCUS,
-                    pomodoroRemainingSeconds = state.pomodoroFocusMinutes * 60,
-                    companionMessage = appContext.getString(R.string.companion_focus_ready)
-                )
-                ClockMode.COUNTDOWN -> state.copy(
-                    clockMode = mode,
-                    timerRunning = false,
-                    countdownRemainingSeconds = state.countdownDurationMinutes * 60,
-                    companionMessage = appContext.getString(R.string.companion_countdown_ready)
-                )
-                ClockMode.STOPWATCH -> state.copy(
-                    clockMode = mode,
-                    timerRunning = false,
-                    stopwatchElapsedSeconds = 0,
-                    companionMessage = appContext.getString(R.string.companion_stopwatch_ready)
-                )
-            }
+    private fun readyMessage(mode: ClockMode): String = appContext.getString(
+        when (mode) {
+            ClockMode.CLOCK -> R.string.mode_clock
+            ClockMode.POMODORO -> R.string.companion_focus_ready
+            ClockMode.COUNTDOWN -> R.string.companion_countdown_ready
+            ClockMode.STOPWATCH -> R.string.companion_stopwatch_ready
         }
+    )
+
+    fun setClockMode(mode: ClockMode) {
+        _uiState.update { TimerEngine.selectMode(it, mode, readyMessage(mode)) }
         if (mode != ClockMode.STOPWATCH) {
             clearEdgeLight()
         }
@@ -307,25 +294,8 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resetActiveMode() {
         _uiState.update { state ->
-            when (state.clockMode) {
-                ClockMode.CLOCK -> state
-                ClockMode.POMODORO -> state.copy(
-                    timerRunning = false,
-                    pomodoroPhase = PomodoroPhase.FOCUS,
-                    pomodoroRemainingSeconds = state.pomodoroFocusMinutes * 60,
-                    companionMessage = appContext.getString(R.string.companion_focus_ready)
-                )
-                ClockMode.COUNTDOWN -> state.copy(
-                    timerRunning = false,
-                    countdownRemainingSeconds = state.countdownDurationMinutes * 60,
-                    companionMessage = appContext.getString(R.string.companion_countdown_ready)
-                )
-                ClockMode.STOPWATCH -> state.copy(
-                    timerRunning = false,
-                    stopwatchElapsedSeconds = 0,
-                    companionMessage = appContext.getString(R.string.companion_stopwatch_ready)
-                )
-            }
+            if (state.clockMode == ClockMode.CLOCK) state
+            else TimerEngine.selectMode(state, state.clockMode, readyMessage(state.clockMode))
         }
         clearEdgeLight()
     }
@@ -333,44 +303,21 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     fun setPomodoroFocusMinutes(minutes: Int) {
         val next = minutes.coerceIn(5, 90)
         if (_uiState.value.pomodoroFocusMinutes == next) return
-        _uiState.update { state ->
-            state.copy(
-                pomodoroFocusMinutes = next,
-                pomodoroRemainingSeconds = if (!state.timerRunning && state.pomodoroPhase == PomodoroPhase.FOCUS) {
-                    next * 60
-                } else {
-                    state.pomodoroRemainingSeconds
-                }
-            )
-        }
+        _uiState.update { TimerEngine.withFocusMinutes(it, next) }
         persistSetting { this[PreferenceKeys.pomodoroFocusMinutes] = next }
     }
 
     fun setPomodoroBreakMinutes(minutes: Int) {
         val next = minutes.coerceIn(1, 30)
         if (_uiState.value.pomodoroBreakMinutes == next) return
-        _uiState.update { state ->
-            state.copy(
-                pomodoroBreakMinutes = next,
-                pomodoroRemainingSeconds = if (!state.timerRunning && state.pomodoroPhase == PomodoroPhase.BREAK) {
-                    next * 60
-                } else {
-                    state.pomodoroRemainingSeconds
-                }
-            )
-        }
+        _uiState.update { TimerEngine.withBreakMinutes(it, next) }
         persistSetting { this[PreferenceKeys.pomodoroBreakMinutes] = next }
     }
 
     fun setCountdownDurationMinutes(minutes: Int) {
         val next = minutes.coerceIn(1, 180)
         if (_uiState.value.countdownDurationMinutes == next) return
-        _uiState.update { state ->
-            state.copy(
-                countdownDurationMinutes = next,
-                countdownRemainingSeconds = if (!state.timerRunning) next * 60 else state.countdownRemainingSeconds
-            )
-        }
+        _uiState.update { TimerEngine.withCountdownMinutes(it, next) }
         persistSetting { this[PreferenceKeys.countdownDurationMinutes] = next }
     }
 
