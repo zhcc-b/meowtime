@@ -99,6 +99,7 @@ internal class WeatherRepository(private val appContext: Context) {
             it.copy(
                 weatherRefreshFailed = false,
                 realWeather = weather.particleWeather,
+                weatherScene = weather.scene,
                 temperatureCelsius = weather.temperatureCelsius,
                 apparentTemperatureCelsius = weather.apparentTemperatureCelsius,
                 hourlyForecast = weather.hourlyForecast

@@ -1,6 +1,7 @@
 package com.example.mytime.ui
 
 import androidx.compose.ui.geometry.Offset
+import com.example.mytime.weather.WeatherScene
 
 data class HourlyForecast(
     val time: String,
@@ -71,6 +72,7 @@ data class ClockState(
     val realWeather: ParticleWeather? = null,
     val temperatureCelsius: Double? = null,
     val apparentTemperatureCelsius: Double? = null,
+    val weatherScene: WeatherScene? = null,
     val hourlyForecast: List<HourlyForecast> = emptyList(),
     val whiteNoiseEnabled: Boolean = false,
     val sleepSoundMode: SleepSoundMode = SleepSoundMode.RAIN,
