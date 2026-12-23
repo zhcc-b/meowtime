@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.mytime.R
 import com.example.mytime.ui.ClockState
+import com.example.mytime.ui.HourlyForecast
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.UiFontFamily
 import kotlin.math.roundToInt
@@ -224,8 +225,27 @@ private fun BatteryIndicator(
     }
 }
 
+internal data class WeatherHeader(
+    val date: String,
+    val dayOfWeek: String,
+    val location: String,
+    val temperatureCelsius: Double?,
+    val apparentTemperatureCelsius: Double?
+)
+
 @Composable
-internal fun PortraitHeader(state: ClockState, onOpenSettings: () -> Unit) {
+internal fun ClockState.weatherHeader(): WeatherHeader =
+    remember(date, dayOfWeek, location, temperatureCelsius, apparentTemperatureCelsius) {
+        WeatherHeader(date, dayOfWeek, location, temperatureCelsius, apparentTemperatureCelsius)
+    }
+
+@Composable
+internal fun PortraitHeader(
+    state: WeatherHeader,
+    batteryLevel: String,
+    isCharging: Boolean,
+    onOpenSettings: () -> Unit
+) {
     SettingsCardSurface(modifier = Modifier.fillMaxWidth(), padding = PaddingValues(UiMetrics.CardInset)) {
         Column(verticalArrangement = Arrangement.spacedBy(UiMetrics.Gap)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(UiMetrics.Gap)) {
@@ -233,7 +253,7 @@ internal fun PortraitHeader(state: ClockState, onOpenSettings: () -> Unit) {
                     Text(state.dayOfWeek, color = LiquidGlassText, fontFamily = UiFontFamily, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                     Text(state.date, color = LiquidGlassText.copy(alpha = 0.72f), fontFamily = UiFontFamily, fontSize = 12.sp)
                 }
-                BatteryIndicator(state.batteryLevel, state.isCharging, compact = true)
+                BatteryIndicator(batteryLevel, isCharging, compact = true)
                 SettingsGearButton(onOpenSettings)
             }
             HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
@@ -248,7 +268,7 @@ internal fun PortraitHeader(state: ClockState, onOpenSettings: () -> Unit) {
 }
 
 @Composable
-internal fun LandscapeDateLocationBlock(state: ClockState, modifier: Modifier = Modifier) {
+internal fun LandscapeDateLocationBlock(state: WeatherHeader, modifier: Modifier = Modifier) {
     SettingsCardSurface(
         shape = RoundedCornerShape(18.dp),
         padding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -263,7 +283,7 @@ internal fun LandscapeDateLocationBlock(state: ClockState, modifier: Modifier = 
 
 /** Weather is the primary information; location remains a quiet contextual label. */
 @Composable
-private fun LandscapeTemperatureLine(state: ClockState) {
+private fun LandscapeTemperatureLine(state: WeatherHeader) {
     val temperature = state.temperatureCelsius?.roundToInt()
     val apparent = state.apparentTemperatureCelsius?.roundToInt()
     fun label(scale: Float): AnnotatedString = buildAnnotatedString {
@@ -324,7 +344,7 @@ private fun LandscapeHeaderLine(text: String, fontSize: androidx.compose.ui.unit
     }
 }
 
-private fun ClockState.temperatureLabel(): String? {
+private fun WeatherHeader.temperatureLabel(): String? {
     val temperature = temperatureCelsius?.roundToInt() ?: return null
     val apparent = apparentTemperatureCelsius?.roundToInt()
     return if (apparent == null) {
@@ -336,7 +356,7 @@ private fun ClockState.temperatureLabel(): String? {
 
 @Composable
 internal fun HourlyForecastCard(
-    state: ClockState,
+    hourlyForecast: List<HourlyForecast>,
     modifier: Modifier = Modifier,
     fullWidth: Boolean = false
 ) {
@@ -348,7 +368,8 @@ internal fun HourlyForecastCard(
         modifier = if (fullWidth) modifier else modifier.widthIn(max = 230.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            state.hourlyForecast.take(2).forEach { forecast ->
+            for (index in 0 until minOf(2, hourlyForecast.size)) {
+                val forecast = hourlyForecast[index]
                 Text(
                     text = "${forecast.time}  ${forecast.weather.forecastLabel()} · ${forecast.temperatureCelsius.roundToInt()}°C",
                     // More readable than the original forecast, while remaining below

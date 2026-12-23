@@ -147,7 +147,7 @@ private fun PortraitClockContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(UiMetrics.Gap)
         ) {
-            PortraitHeader(state, onToggleSettings)
+            PortraitHeader(state.weatherHeader(), state.batteryLevel, state.isCharging, onToggleSettings)
 
             ModeSwitcherRow(
                 state = state,
@@ -182,7 +182,7 @@ private fun PortraitClockContent(
 
             if (state.clockMode == ClockMode.CLOCK && state.hourlyForecast.isNotEmpty()) {
                 HourlyForecastCard(
-                    state = state,
+                    hourlyForecast = state.hourlyForecast,
                     fullWidth = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -375,7 +375,7 @@ private fun LandscapeClockContent(
     ) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(UiMetrics.Gap)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(UiMetrics.Gap), verticalAlignment = Alignment.Top) {
-                LandscapeDateLocationBlock(state, Modifier.widthIn(max = 340.dp))
+                LandscapeDateLocationBlock(state.weatherHeader(), Modifier.widthIn(max = 340.dp))
                 Spacer(Modifier.weight(1f))
                 ThemePresetPill(
                     stringResource(id = R.string.current_preset_compact, state.activeThemePreset.label()),
@@ -404,7 +404,7 @@ private fun LandscapeClockContent(
 
                 Box(Modifier.weight(1f), contentAlignment = Alignment.BottomEnd) {
                     if (state.clockMode == ClockMode.CLOCK && state.hourlyForecast.isNotEmpty()) {
-                        HourlyForecastCard(state, modifier = Modifier.widthIn(max = 230.dp))
+                        HourlyForecastCard(state.hourlyForecast, modifier = Modifier.widthIn(max = 230.dp))
                     } else if (state.clockMode != ClockMode.CLOCK && controlsCollapsed) {
                         RunningControlOrb(state, onExpand = { controlsCollapsed = false })
                     }
