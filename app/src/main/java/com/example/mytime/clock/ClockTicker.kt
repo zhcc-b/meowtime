@@ -14,6 +14,7 @@ import com.example.mytime.ui.SystemAlarmScheduler
 import com.example.mytime.ui.ThemePreset
 import com.example.mytime.ui.resolveActive
 import com.example.mytime.ui.updateAndGetEffect
+import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -26,12 +27,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 
 internal class ClockTicker(private val appContext: Context) {
-    private val locale = Locale.getDefault()
-    private val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
-    private val amPmFormatter = DateTimeFormatter.ofPattern("a", locale)
+    private val labels = ClockLabels()
+    private val digits = Array(60) { it.toString().padStart(2, '0') }
     private val random = Random.Default
 
     suspend fun run(stateFlow: MutableStateFlow<ClockState>, onEffects: (ClockTickerSideEffects) -> Unit) {
+        val alarmPrefs = SystemAlarmScheduler.preferences(appContext)
         var lastMinute = -1
         val weatherTicker = AutoWeatherTickerState(stateFlow.value.particleWeather).apply {
             rememberAutoWeather(activeWeather)
@@ -51,9 +52,13 @@ internal class ClockTicker(private val appContext: Context) {
             )
 
             val elapsedNow = SystemClock.elapsedRealtime()
-            val snoozeRemaining = ((SystemAlarmScheduler.preferences(appContext).getLong("snoozeAt", 0) - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L).toInt()
-            val nextOffset = Offset(random.nextFloat() * 20f - 10f, random.nextFloat() * 20f - 10f)
-            val nextFont = AvailableClockFonts.random()
+            val snoozeRemaining = ((alarmPrefs.getLong("snoozeAt", 0) - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L).toInt()
+            val nextOffset = if (timeTick.minute != lastMinute) {
+                Offset(random.nextFloat() * 20f - 10f, random.nextFloat() * 20f - 10f)
+            } else null
+            val nextFont = if (currentState.activeThemePreset != resolvedPreset) {
+                AvailableClockFonts.random()
+            } else currentState.selectedFont
             val sideEffects = stateFlow.updateAndGetEffect { state ->
                 var effects = ClockTickerSideEffects()
                 var workingState = advanceThemeTick(state, resolvedPreset, nextFont)
@@ -62,12 +67,12 @@ internal class ClockTicker(private val appContext: Context) {
                 workingState = modeTick.state
                 effects = effects.withModeTick(modeTick)
 
-                val burnInOffset = if (timeTick.minute != lastMinute) nextOffset else workingState.burnInOffset
+                val burnInOffset = nextOffset ?: workingState.burnInOffset
 
                 workingState.copy(
                     hour = timeTick.displayHour,
-                    minute = timeTick.minute.toString().padStart(2, '0'),
-                    second = timeTick.second.toString().padStart(2, '0'),
+                    minute = digits[timeTick.minute],
+                    second = digits[timeTick.second],
                     currentHour24 = timeTick.hour24,
                     amPm = timeTick.amPm,
                     date = timeTick.date,
@@ -130,21 +135,22 @@ internal class ClockTicker(private val appContext: Context) {
     }
 
     private fun buildTimeTick(now: ZonedDateTime, state: ClockState): TimeTick {
+        labels.update(now)
         val hour24 = now.hour
         val displayHour = if (state.is24HourFormat) {
-            hour24.toString().padStart(2, '0')
+            digits[hour24]
         } else {
             val h12 = if (hour24 % 12 == 0) 12 else hour24 % 12
-            h12.toString().padStart(2, '0')
+            digits[h12]
         }
         return TimeTick(
             displayHour = displayHour,
             minute = now.minute,
             second = now.second,
             hour24 = hour24,
-            amPm = if (state.is24HourFormat) "" else now.format(amPmFormatter),
-            date = now.format(dateFormatter),
-            dayOfWeek = now.dayOfWeek.getDisplayName(TextStyle.FULL, locale),
+            amPm = if (state.is24HourFormat) "" else labels.amPm,
+            date = labels.date,
+            dayOfWeek = labels.dayOfWeek,
             epochSecond = now.toEpochSecond(),
             isNightQuietHours = hour24 >= 23 || hour24 < 7
         )
@@ -271,3 +277,29 @@ internal class ClockTicker(private val appContext: Context) {
 }
 
 private const val WEATHER_ROTATION_INTERVAL_SEC = 8L * 60L * 60L
+
+internal class ClockLabels {
+    private var locale: Locale? = null
+    private var day: LocalDate? = null
+    private var hour = -1
+    var date = ""
+        private set
+    var dayOfWeek = ""
+        private set
+    var amPm = ""
+        private set
+
+    fun update(now: ZonedDateTime, current: Locale = Locale.getDefault()) {
+        val changedLocale = locale != current
+        if (changedLocale || day != now.toLocalDate()) {
+            date = now.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(current))
+            dayOfWeek = now.dayOfWeek.getDisplayName(TextStyle.FULL, current)
+            day = now.toLocalDate()
+        }
+        if (changedLocale || hour != now.hour) {
+            amPm = now.format(DateTimeFormatter.ofPattern("a", current))
+            hour = now.hour
+        }
+        locale = current
+    }
+}
