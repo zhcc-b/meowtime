@@ -120,7 +120,9 @@ internal data class CatActor(
     var walkDirYaw: Float = 0f,              // facing angle (deg) pre-computed from start→target
     var pauseAtT: Float = -1f,              // walkT threshold at which to pause (−1 = no pause)
     var pauseDurationSec: Float = 0f         // how long to stay paused
-)
+) {
+    val transform = FloatArray(16)
+}
 
 internal class CatBehavior(private val attention: CatAttention) {
     private val lock = Any()
@@ -138,7 +140,11 @@ internal class CatBehavior(private val attention: CatAttention) {
 
     val cats = mutableListOf<CatActor>()
 
-    fun behaviorProfile(): CatBehaviorProfile {
+    private val profiles = ParticleWeather.values().associateWith(::createProfile)
+
+    fun behaviorProfile(): CatBehaviorProfile = profiles.getValue(weather)
+
+    private fun createProfile(weather: ParticleWeather): CatBehaviorProfile {
         return when (weather) {
             ParticleWeather.SUNNY -> CatBehaviorProfile(
                 walkDelayMinMs = 6_000L,
@@ -312,13 +318,12 @@ internal class CatBehavior(private val attention: CatAttention) {
         synchronized(lock) { cats.forEach { it.pendingLookAtClock = true } }
     }
 
-    fun updateCats(dt: Float, pose: (CatActor) -> Unit) {
+    inline fun updateCats(dt: Float, pose: (CatActor) -> Unit) {
         if (!catsEnabled) {
             targetFrameIntervalNs.set(100_000_000L)
             return
         }
         val behavior = behaviorProfile()
-        val timeCenter = PointF(forbiddenRect.centerX(), forbiddenRect.centerY())
 
         cats.forEach { cat ->
             // ── Handle pending external triggers ──────────────────────────
@@ -331,7 +336,7 @@ internal class CatBehavior(private val attention: CatAttention) {
                     cat.state = CatState.REACTING
                     cat.stateElapsedSec = 0f
                     cat.reactingLookAtClock = true
-                    cat.targetPx = PointF(timeCenter.x, cat.laneYPx)
+                    cat.targetPx = PointF(forbiddenRect.centerX(), cat.laneYPx)
                 }
             } else if (cat.pendingReact) {
                 cat.pendingReact = false
@@ -375,11 +380,11 @@ internal class CatBehavior(private val attention: CatAttention) {
                 CatState.STRETCHING  -> updateStretchingState(cat, dt)
                 CatState.WALKING     -> updateWalkingState(cat, dt, behavior)
                 CatState.PAUSED_WALK -> updatePausedWalkState(cat, dt)
-                CatState.REACTING    -> updateReactingState(cat, dt, behavior, timeCenter)
+                CatState.REACTING    -> updateReactingState(cat, dt, behavior)
             }
 
             if (cat.state != CatState.WALKING && cat.state != CatState.PAUSED_WALK) {
-                cat.positionPx = PointF(cat.positionPx.x, cat.laneYPx)
+                cat.positionPx.set(cat.positionPx.x, cat.laneYPx)
             }
 
             pose(cat)
@@ -476,7 +481,7 @@ internal class CatBehavior(private val attention: CatAttention) {
 
         // Smoothstep lerp: 3t²-2t³ gives ease-in/ease-out and exact arrival at t=1
         val eased = smoothstep(cat.walkT)
-        cat.positionPx = PointF(
+        cat.positionPx.set(
             cat.walkStartPx.x + (cat.targetPx.x - cat.walkStartPx.x) * eased,
             cat.laneYPx
         )
@@ -495,7 +500,7 @@ internal class CatBehavior(private val attention: CatAttention) {
         }
     }
 
-    private fun updateReactingState(cat: CatActor, dt: Float, behavior: CatBehaviorProfile, timeCenter: PointF) {
+    private fun updateReactingState(cat: CatActor, dt: Float, behavior: CatBehaviorProfile) {
         cat.idleDurationSec = 0f
         if (cat.reactingLookAtClock) {
             val dx = cat.targetPx.x - cat.positionPx.x
@@ -503,7 +508,7 @@ internal class CatBehavior(private val attention: CatAttention) {
             val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
             if (dist > 14f) {
                 val step = min(behavior.reactMoveSpeedPxPerSec * dt, dist)
-                cat.positionPx = PointF(cat.positionPx.x + dx / dist * step, cat.laneYPx)
+                cat.positionPx.set(cat.positionPx.x + dx / dist * step, cat.laneYPx)
             }
             val targetYaw = Math.toDegrees(atan2(-dy, dx).toDouble()).toFloat()
             cat.yawDeg = rotateToward(cat.yawDeg, targetYaw, 180f * dt)
@@ -685,7 +690,7 @@ internal class CatBehavior(private val attention: CatAttention) {
         cats.forEachIndexed { index, cat ->
             if (cat.positionPx.x <= 2f && cat.positionPx.y <= 2f) {
                 val start = initialPoint(index)
-                cat.positionPx = PointF(start.x, start.y)
+                cat.positionPx.set(start.x, start.y)
                 cat.targetPx = PointF(start.x, start.y)
             }
         }

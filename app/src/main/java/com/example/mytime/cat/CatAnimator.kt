@@ -88,7 +88,7 @@ internal object CatAnimator {
         val groundMargin = orthoHalfHeight * 0.04f
         val y = (-orthoHalfHeight + groundMargin) - (cat.modelScale * minModelY)
 
-        val transform = FloatArray(16)
+        val transform = cat.transform
         Matrix.setIdentityM(transform, 0)
         val walkBob = if (cat.state == CatState.WALKING) {
             // Step frequency scales with walk speed so the body bob matches foot cadence
