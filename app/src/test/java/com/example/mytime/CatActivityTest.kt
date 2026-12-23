@@ -2,10 +2,10 @@ package com.example.mytime
 
 import com.example.mytime.ui.ThemePreset
 import com.example.mytime.ui.resolveActive
-import com.example.mytime.ui.theme.CatActivity
-import com.example.mytime.ui.theme.CatPersonality
-import com.example.mytime.ui.theme.activities
-import com.example.mytime.ui.theme.shouldRun
+import com.example.mytime.cat.CatActivity
+import com.example.mytime.cat.CatPersonality
+import com.example.mytime.cat.activities
+import com.example.mytime.cat.shouldRun
 import org.junit.Assert.*
 import org.junit.Test
 

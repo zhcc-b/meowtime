@@ -1,4 +1,4 @@
-package com.example.mytime.ui.theme
+package com.example.mytime.cat
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -14,9 +14,40 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import android.widget.FrameLayout
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.ThemePreset
 import java.util.Calendar
+
+@Composable
+internal fun FilamentCatOverlay(
+    attention: CatAttention,
+    enabled: Boolean,
+    weather: ParticleWeather,
+    theme: ThemePreset,
+    forbiddenRect: RectF,
+    modifier: Modifier = Modifier
+) {
+    AndroidView(
+        modifier = modifier,
+        factory = { context ->
+            CatOverlayView(context, attention).apply {
+                setCatsEnabled(enabled)
+                setWeather(weather)
+                setTheme(theme)
+                setForbiddenRect(forbiddenRect)
+            }
+        },
+        update = { view ->
+            view.setCatsEnabled(enabled)
+            view.setWeather(weather)
+            view.setTheme(theme)
+            view.setForbiddenRect(forbiddenRect)
+        }
+    )
+}
 
 internal class CatOverlayView(context: Context, attention: CatAttention) : FrameLayout(context) {
     private val textureView = AccessibleTextureView(context)
@@ -30,7 +61,7 @@ internal class CatOverlayView(context: Context, attention: CatAttention) : Frame
 
     private val walkRunnables: List<Runnable> = List(1) { catIndex ->
         Runnable {
-            renderer.requestWalk(catIndex)
+            renderer.behavior.requestWalk(catIndex)
             scheduleRandomWalk(catIndex)
         }
     }
@@ -42,7 +73,7 @@ internal class CatOverlayView(context: Context, attention: CatAttention) : Frame
             textureView.translationX = renderer.catCenterPx - textureView.left - textureView.width * 0.5f
             // Do not wake for every display vsync.  On older devices this overlay otherwise
             // keeps the CPU/GPU busy even while the cats are resting.
-            val delayMs = (renderer.targetFrameIntervalNs.get() / 1_000_000L)
+            val delayMs = (renderer.behavior.targetFrameIntervalNs.get() / 1_000_000L)
                 .coerceAtLeast(MIN_FRAME_DELAY_MS)
             Choreographer.getInstance().postFrameCallbackDelayed(this, delayMs)
         }
@@ -52,14 +83,14 @@ internal class CatOverlayView(context: Context, attention: CatAttention) : Frame
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_TIME_TICK -> {
-                    renderer.triggerRandomReaction()
+                    renderer.behavior.triggerRandomReaction()
                     val minute = Calendar.getInstance().get(Calendar.MINUTE)
                     if (minute == 0 || minute == 30) {
-                        renderer.triggerLookAtTimeBoth()
+                        renderer.behavior.triggerLookAtTimeBoth()
                     }
                 }
 
-                Intent.ACTION_TIME_CHANGED -> renderer.triggerLookAtTimeBoth()
+                Intent.ACTION_TIME_CHANGED -> renderer.behavior.triggerLookAtTimeBoth()
             }
         }
     }
@@ -119,20 +150,20 @@ internal class CatOverlayView(context: Context, attention: CatAttention) : Frame
     }
 
     fun setForbiddenRect(rect: RectF) {
-        renderer.setForbiddenRect(rect)
+        renderer.behavior.setForbiddenRect(rect)
     }
 
     fun setWeather(weather: ParticleWeather) {
-        renderer.setWeather(weather)
+        renderer.behavior.setWeather(weather)
     }
 
     fun setTheme(theme: ThemePreset) {
-        renderer.setTheme(theme)
+        renderer.behavior.setTheme(theme)
     }
 
     fun setCatsEnabled(enabled: Boolean) {
         isEnabledCats = enabled
-        renderer.setCatsEnabled(enabled)
+        renderer.behavior.setCatsEnabled(enabled)
         visibility = if (enabled) VISIBLE else GONE
         if (isAttached) {
             if (enabled && windowVisibility == VISIBLE) startLoop() else stopLoop()
@@ -164,7 +195,7 @@ internal class CatOverlayView(context: Context, attention: CatAttention) : Frame
 
     private fun scheduleRandomWalk(catIndex: Int) {
         if (!isAttached || !isEnabledCats) return
-        val delayMs = renderer.nextWalkDelayMs()
+        val delayMs = renderer.behavior.nextWalkDelayMs()
         mainHandler.postDelayed(walkRunnables[catIndex], delayMs)
     }
 

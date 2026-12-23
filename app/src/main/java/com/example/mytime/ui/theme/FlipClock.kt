@@ -1,5 +1,7 @@
 package com.example.mytime.ui.theme
 
+import com.example.mytime.cat.CatAttention
+import com.example.mytime.cat.FilamentCatOverlay
 import android.content.res.Configuration
 import android.graphics.RectF
 import androidx.activity.compose.BackHandler

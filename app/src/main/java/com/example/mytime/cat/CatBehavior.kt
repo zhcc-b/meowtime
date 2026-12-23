@@ -1,77 +1,144 @@
-package com.example.mytime.ui.theme
+package com.example.mytime.cat
 
-import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
-import android.opengl.Matrix
-import android.view.Surface
-import androidx.annotation.MainThread
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.ThemePreset
-import com.google.android.filament.Camera
-import com.google.android.filament.Engine
-import com.google.android.filament.EntityManager
-import com.google.android.filament.LightManager
-import com.google.android.filament.MaterialInstance
-import com.google.android.filament.Renderer
-import com.google.android.filament.Scene
-import com.google.android.filament.SwapChain
-import com.google.android.filament.View
-import com.google.android.filament.Viewport
 import com.google.android.filament.gltfio.Animator
-import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
-import com.google.android.filament.gltfio.MaterialProvider
-import com.google.android.filament.gltfio.ResourceLoader
-import com.google.android.filament.gltfio.UbershaderProvider
-import com.google.android.filament.utils.Utils
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.math.PI
 import kotlin.math.atan2
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.random.Random
 
-/** Filament engine and window operations are owned by the Android main thread. */
-internal class CatRenderer(private val context: Context, private val attention: CatAttention) {
+/** Short, silent actions played between walks. The flop plays back in reverse to stand up. */
+internal enum class CatActivity(val track: String) {
+    SIT("sit"), EAT("eat"), CALL("call"), JUMP("jump"),
+    POUNCE("attack"), STARTLE("hit"), FLOP("death")
+}
+
+private val playful = CatActivity.entries
+private val serene = listOf(CatActivity.SIT, CatActivity.EAT, CatActivity.CALL)
+private val quiet = listOf(CatActivity.SIT, CatActivity.EAT)
+
+internal fun CatPersonality.activities() = when (this) {
+    CatPersonality.ENERGETIC -> playful
+    CatPersonality.CALM -> serene
+    CatPersonality.FOCUSED, CatPersonality.NOCTURNAL -> quiet
+}
+
+internal fun CatPersonality.playChance() = when (this) {
+    CatPersonality.ENERGETIC -> 0.85f
+    CatPersonality.CALM -> 0.45f
+    else -> 0.20f
+}
+
+internal fun CatPersonality.shouldRun(distanceFraction: Float) =
+    this == CatPersonality.ENERGETIC && distanceFraction > 0.32f
+
+// Personality driven by theme preset — controls idle/groom/doze probabilities and mid-walk pause chance.
+internal enum class CatPersonality { CALM, ENERGETIC, NOCTURNAL, FOCUSED }
+
+internal enum class CatState { IDLE, DOZING, GROOMING, STRETCHING, WALKING, PAUSED_WALK, REACTING, PLAYING }
+
+internal data class CatBehaviorProfile(
+    val walkDelayMinMs: Long,
+    val walkDelayMaxMs: Long,
+    val idleMinSec: Float,
+    val idleMaxSec: Float,
+    val walkSpeedPxPerSec: Float,
+    val reactMoveSpeedPxPerSec: Float,
+    val reactDurationSec: Float,
+    val walkBobAmp: Float,
+    val idleHeadTurnAmpDeg: Float,
+    val reactHeadTurnAmpDeg: Float
+)
+
+internal data class ClipSet(
+    val idle: Int,
+    val walking: Int,
+    val run: Int,
+    val activities: Map<CatActivity, Int>,
+    val react: Int,
+    val look: Int,
+    val sleep: Int,
+    val blink: Int
+)
+
+internal data class CatActor(
+    val name: String,
+    val asset: FilamentAsset,
+    val expression: CatExpression = CatExpression(asset),
+    val animator: Animator,
+    val clips: ClipSet,
+    val tint: FloatArray,
+    val carrierEntity: Int,
+    val anchorEntity: Int,
+    val transformTargets: IntArray,
+    val modelCenterX: Float,
+    val modelCenterY: Float,
+    val modelCenterZ: Float,
+    val modelHalfY: Float,
+    val modelScale: Float,
+    val modelYawOffsetDeg: Float,
+    var state: CatState = CatState.IDLE,
+    var activity: CatActivity = CatActivity.SIT,
+    var activityIndex: Int = 0,
+    var walkAfterPlay: Boolean = false,
+    var running: Boolean = false,
+    var previousState: CatState = CatState.IDLE,
+    var stateElapsedSec: Float = 0f,
+    var animTimeSec: Float = 0f,
+    var positionPx: PointF = PointF(),
+    var targetPx: PointF = PointF(),
+    var laneYPx: Float = 0f,
+    var yawDeg: Float = 0f,
+    var idleDurationSec: Float = 0f,
+    var idleTargetDurationSec: Float = 10f,
+    var blinkCooldownSec: Float = Random.nextDouble(3.0, 6.0).toFloat(),
+    var blinkElapsedSec: Float = 0f,
+    var blinkDurationSec: Float = 0f,
+    var pendingWalk: Boolean = false,
+    var pendingReact: Boolean = false,
+    var pendingLookAtClock: Boolean = false,
+    var reactingLookAtClock: Boolean = false,
+    // Doze / groom / stretch state
+    var dozingDurationSec: Float = 0f,
+    var dozingTargetSec: Float = 0f,
+    var groomingDurationSec: Float = 0f,
+    var groomingTargetSec: Float = 0f,
+    var stretchingDurationSec: Float = 0f,
+    var stretchingTargetSec: Float = 0f,
+    var groomCooldownSec: Float = Random.nextFloat() * 30f + 20f,
+    // Mid-walk pause
+    var pausedWalkRemainSec: Float = 0f,
+    // Walk motion — all walk params computed once at walk start so motion is deterministic
+    var walkStartPx: PointF = PointF(),      // world position when this walk began
+    var walkT: Float = 0f,                   // normalized walk progress [0, 1] — drives position
+    var walkTotalTimeSec: Float = 0f,        // total walk duration = dist / speed
+    var walkDirYaw: Float = 0f,              // facing angle (deg) pre-computed from start→target
+    var pauseAtT: Float = -1f,              // walkT threshold at which to pause (−1 = no pause)
+    var pauseDurationSec: Float = 0f         // how long to stay paused
+)
+
+internal class CatBehavior(private val attention: CatAttention) {
     private val lock = Any()
     // Keep the idle scene cheap on older phones; active cat actions render at ~23fps.
     val targetFrameIntervalNs = AtomicLong(100_000_000L)
 
-    private var engine: Engine? = null
-    private var renderer: Renderer? = null
-    private var scene: Scene? = null
-    private var view: View? = null
-    private var camera: Camera? = null
-    private var swapChain: SwapChain? = null
-    private var outputSurface: Surface? = null
-    private var pendingSurface: Surface? = null
-    private var lightEntity: Int = 0
-
-    private var assetLoader: AssetLoader? = null
-    private var resourceLoader: ResourceLoader? = null
-    private var materialProvider: MaterialProvider? = null
-
-    val catCenterPx: Float get() = cats.firstOrNull()?.positionPx?.x ?: 0f
     private var widthPx = 1
     private var heightPx = 1
-    private var pendingWidthPx = 0
-    private var pendingHeightPx = 0
-    private var orthoHalfWidth = 3.2f
-    private var orthoHalfHeight = 5.6f
-    private var forbiddenRect = RectF()
+    var forbiddenRect = RectF()
+        private set
     private var catsEnabled = true
     private var personality = CatPersonality.CALM
-    private var lastFrameNs = 0L
-    private var weather: ParticleWeather = ParticleWeather.SNOW
+    var weather: ParticleWeather = ParticleWeather.SNOW
+        private set
 
-    private val cats = mutableListOf<CatActor>()
+    val cats = mutableListOf<CatActor>()
 
-    private fun behaviorProfile(): CatBehaviorProfile {
+    fun behaviorProfile(): CatBehaviorProfile {
         return when (weather) {
             ParticleWeather.SUNNY -> CatBehaviorProfile(
                 walkDelayMinMs = 6_000L,
@@ -215,141 +282,9 @@ internal class CatRenderer(private val context: Context, private val attention: 
         }
     }
 
-    private fun randomIdleTargetSec(): Float {
+    fun randomIdleTargetSec(): Float {
         val profile = behaviorProfile()
         return profile.idleMinSec + Random.nextFloat() * (profile.idleMaxSec - profile.idleMinSec)
-    }
-
-    private fun ensureEngine() {
-        if (engine != null) return
-        Utils.init()
-        val eng = Engine.create()
-        engine = eng
-
-        renderer = eng.createRenderer()
-        scene = eng.createScene()
-        view = eng.createView()
-        camera = eng.createCamera(EntityManager.get().create())
-
-        val cam = camera ?: return
-        val v = view ?: return
-        val r = renderer ?: return
-        v.camera = cam
-        v.scene = scene
-        v.blendMode = View.BlendMode.TRANSLUCENT
-        v.isPostProcessingEnabled = false
-        r.setClearOptions(Renderer.ClearOptions().apply {
-            clear = true
-            clearColor = floatArrayOf(0f, 0f, 0f, 0f)
-        })
-
-        val provider = UbershaderProvider(eng)
-        materialProvider = provider
-        assetLoader = AssetLoader(eng, provider, EntityManager.get())
-        resourceLoader = ResourceLoader(eng)
-        lightEntity = EntityManager.get().create().also { light ->
-            LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                .color(1.0f, 0.98f, 0.95f)
-                .intensity(57_000f)
-                .direction(-0.22f, -0.65f, -1f)
-                .castShadows(false)
-                .build(eng, light)
-            scene?.addEntity(light)
-        }
-
-        loadCats()
-    }
-
-    private fun updateCameraProjection(width: Int, height: Int) {
-        widthPx = width.coerceAtLeast(1)
-        heightPx = height.coerceAtLeast(1)
-
-        val aspect = widthPx.toDouble() / heightPx.toDouble()
-        orthoHalfWidth = 3.2f
-        orthoHalfHeight = (orthoHalfWidth / aspect).toFloat()
-
-        // Crop the original orthographic frustum, keeping the same pixels per world
-        // unit and ground line. The parent moves the texture in screen coordinates.
-        val crop = catViewport(widthPx, heightPx)
-        val unitsPerPixel = 2.0 * orthoHalfWidth / widthPx
-        val halfCropWidth = crop.width * unitsPerPixel / 2
-        camera?.setProjection(
-            Camera.Projection.ORTHO,
-            -halfCropWidth,
-            halfCropWidth,
-            -orthoHalfHeight.toDouble(),
-            crop.height * unitsPerPixel - orthoHalfHeight,
-            0.1,
-            25.0
-        )
-        camera?.lookAt(
-            0.0, 0.0, 8.0,
-            0.0, 0.0, 0.0,
-            0.0, 1.0, 0.0
-        )
-        view?.viewport = Viewport(0, 0, crop.width, crop.height)
-        initializeCatPositionsIfNeeded()
-    }
-
-    @MainThread
-    fun render(frameTimeNanos: Long) {
-        ensureEngine()
-        val eng = engine ?: return
-        val r = renderer ?: return
-        val v = view ?: return
-
-        syncSurfaceAndSwapChain(eng)
-        val chain = swapChain ?: return
-
-        val nowNs = if (frameTimeNanos > 0L) frameTimeNanos else System.nanoTime()
-        if (lastFrameNs == 0L) lastFrameNs = nowNs
-        // The renderer intentionally runs below display refresh rate while idle.  Preserve
-        // real elapsed time for behavior/animation updates, while capping long resume gaps.
-        val dtSec = ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.25f)
-        lastFrameNs = nowNs
-
-        synchronized(lock) {
-            updateCats(dtSec)
-        }
-
-        if (r.beginFrame(chain, nowNs)) {
-            r.render(v)
-            r.endFrame()
-        }
-    }
-
-    @MainThread
-    fun attachSurface(surface: Surface, width: Int, height: Int) {
-        synchronized(lock) {
-            pendingSurface = surface
-            pendingWidthPx = width
-            pendingHeightPx = height
-        }
-    }
-
-    fun onSurfaceResized(width: Int, height: Int) {
-        synchronized(lock) {
-            pendingWidthPx = width
-            pendingHeightPx = height
-        }
-    }
-
-    @MainThread
-    fun detachSurface(surface: Surface) {
-        synchronized(lock) {
-            if (pendingSurface === surface) pendingSurface = null
-        }
-        if (outputSurface !== surface) return
-        val eng = engine
-        swapChain?.let { chain ->
-            checkNotNull(eng).destroySwapChain(chain)
-            // Android can release the native window as soon as this callback returns.
-            // Flushing here, rather than on the next frame, completes its ownership transfer.
-            eng.flushAndWait()
-        }
-        swapChain = null
-        outputSurface = null
-        lastFrameNs = 0L
     }
 
     fun setForbiddenRect(rect: RectF) {
@@ -377,124 +312,7 @@ internal class CatRenderer(private val context: Context, private val attention: 
         synchronized(lock) { cats.forEach { it.pendingLookAtClock = true } }
     }
 
-    private fun loadCats() {
-        val scn = scene ?: return
-        val loader = assetLoader ?: return
-        val resLoader = resourceLoader ?: return
-        val tm = engine?.transformManager ?: return
-
-        val definitions = listOf(
-            Triple("vuena.glb", "vuena", floatArrayOf(1f, 1f, 1f, 1f))
-        )
-
-        definitions.forEachIndexed { index, (fileName, name, tint) ->
-            val asset = loadGlbAsset("models/$fileName", loader, resLoader) ?: return@forEachIndexed
-            val animator = requireNotNull(asset.instance?.animator)
-            val clips = resolveClips(animator)
-            tintAssetMaterials(asset, tint)
-            scn.addEntities(asset.entities)
-
-            val carrierEntity = EntityManager.get().create()
-            tm.create(carrierEntity)
-            val carrierInst = tm.getInstance(carrierEntity)
-
-            val transformTargets = asset.entities.filter { tm.hasComponent(it) }.toIntArray()
-            val preferredRoot = asset.root
-            val anchorEntity = if (transformTargets.contains(preferredRoot)) {
-                preferredRoot
-            } else {
-                transformTargets.firstOrNull() ?: preferredRoot
-            }
-
-            // Preserve model / skin hierarchy. Only parent the scene root to our carrier.
-            val rootInst = tm.getInstance(asset.root)
-            if (rootInst != 0) {
-                tm.setParent(rootInst, carrierInst)
-            }
-
-            val box = asset.boundingBox
-            val center = box.center
-            val halfExtent = box.halfExtent
-            val modelScale = 1.47f // Leave clearance between the ears and the flip clock.
-            val start = initialPoint(index)
-            cats += CatActor(
-                name = name,
-                asset = asset,
-                animator = animator,
-                clips = clips,
-                tint = tint,
-                carrierEntity = carrierEntity,
-                anchorEntity = anchorEntity,
-                transformTargets = transformTargets,
-                modelCenterX = center[0],
-                modelCenterY = center[1],
-                modelCenterZ = center[2],
-                modelHalfY = halfExtent[1],
-                modelScale = modelScale,
-                modelYawOffsetDeg = 90f,
-                yawDeg = -50f,
-                positionPx = PointF(start.x, start.y),
-                targetPx = PointF(start.x, start.y),
-                laneYPx = start.y,
-                idleTargetDurationSec = randomIdleTargetSec()
-            )
-        }
-    }
-
-    private fun loadGlbAsset(path: String, loader: AssetLoader, resLoader: ResourceLoader): FilamentAsset? {
-        val bytes = runCatching { context.assets.open(path).use { it.readBytes() } }.getOrNull() ?: return null
-        val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-        buffer.put(bytes).flip()
-        val asset = loader.createAsset(buffer) ?: return null
-        resLoader.loadResources(asset)
-        asset.releaseSourceData()
-        return asset
-    }
-
-    private fun tintAssetMaterials(asset: FilamentAsset, tint: FloatArray) {
-        val eng = engine ?: return
-        val rm = eng.renderableManager
-        asset.entities.forEach { entity ->
-            if (!rm.hasComponent(entity)) return@forEach
-            val inst = rm.getInstance(entity)
-            rm.setCulling(inst, false)
-            val primCount = rm.getPrimitiveCount(inst)
-            for (i in 0 until primCount) {
-                val material = rm.getMaterialInstanceAt(inst, i)
-                setBaseColor(material, tint)
-            }
-        }
-    }
-
-    private fun setBaseColor(material: MaterialInstance, tint: FloatArray) {
-        // Blend tint toward white so source texture remains visible.
-        val blended = floatArrayOf(
-            0.7f + tint[0] * 0.3f,
-            0.7f + tint[1] * 0.3f,
-            0.7f + tint[2] * 0.3f,
-            1f
-        )
-        runCatching { material.setParameter("baseColorFactor", blended[0], blended[1], blended[2], blended[3]) }
-        runCatching { material.setParameter("emissiveFactor", 0.61f, 0.64f, 0.69f) }
-        runCatching { material.setParameter("metallicFactor", 0f) }
-        runCatching { material.setParameter("roughnessFactor", 0.92f) }
-    }
-
-    private fun resolveClips(rig: Animator): ClipSet {
-        val clips = (0 until rig.animationCount).associateBy { rig.getAnimationName(it) }
-        return ClipSet(
-            idle = clips.getValue("idle"),
-            walking = clips.getValue("walk"),
-            run = clips.getValue("run"),
-            activities = CatActivity.entries.associateWith { clips.getValue(it.track) },
-            react = clips.getValue("headbutt"),
-            look = clips.getValue("idle_alt"),
-            sleep = clips.getValue("sleep"),
-            blink = clips.getValue("blink")
-        )
-    }
-
-    private fun updateCats(dt: Float) {
+    fun updateCats(dt: Float, pose: (CatActor) -> Unit) {
         if (!catsEnabled) {
             targetFrameIntervalNs.set(100_000_000L)
             return
@@ -564,8 +382,7 @@ internal class CatRenderer(private val context: Context, private val attention: 
                 cat.positionPx = PointF(cat.positionPx.x, cat.laneYPx)
             }
 
-            applyAnimation(cat)
-            applyTransform(cat)
+            pose(cat)
         }
 
         // Adaptive framerate: ~23fps active, ~6fps light idle, 4fps deep idle/doze.
@@ -749,102 +566,6 @@ internal class CatRenderer(private val context: Context, private val attention: 
         )
     }
 
-    private fun applyTransform(cat: CatActor) {
-        val eng = engine ?: return
-        val tm = eng.transformManager
-        val behavior = behaviorProfile()
-
-        // Ground the cat by model feet instead of pivot so it always stays near screen bottom.
-        val minModelY = cat.modelCenterY - cat.modelHalfY
-        val groundMargin = orthoHalfHeight * 0.04f
-        val y = (-orthoHalfHeight + groundMargin) - (cat.modelScale * minModelY)
-
-        val transform = FloatArray(16)
-        Matrix.setIdentityM(transform, 0)
-        val walkBob = if (cat.state == CatState.WALKING) {
-            // Step frequency scales with walk speed so the body bob matches foot cadence
-            val stepFreqRad = (behavior.walkSpeedPxPerSec / 50f) * 2f * PI.toFloat()  // ~2 steps/s at 100px/s
-            behavior.walkBobAmp * sin(cat.animTimeSec * stepFreqRad)
-        } else 0f
-        // Breathing: idle=subtle, doze=slow deep, grooming=slightly elevated
-        val breathe = when (cat.state) {
-            CatState.IDLE     -> 1f + (0.012f * sin(cat.animTimeSec * 1.6f))
-            CatState.DOZING   -> 1f + (0.025f * sin(cat.animTimeSec * 0.55f))
-            CatState.GROOMING -> 1f + (0.008f * sin(cat.animTimeSec * 2.4f))
-            else              -> 1f
-        }
-        // Weather micro-shiver: rain/drizzle = gentle, blizzard/hail = strong
-        val shiver = when {
-            (cat.state == CatState.IDLE || cat.state == CatState.DOZING) &&
-                (weather == ParticleWeather.RAIN || weather == ParticleWeather.DRIZZLE) ->
-                0.004f * sin(cat.animTimeSec * 9f)
-            (cat.state == CatState.IDLE || cat.state == CatState.DOZING) &&
-                (weather == ParticleWeather.BLIZZARD || weather == ParticleWeather.HAIL) ->
-                0.007f * sin(cat.animTimeSec * 13f)
-            else -> 0f
-        }
-        // Head sway: idle=gentle, doze=very slow droop, paused_walk=curious look-around
-        val idleHeadTurn = when (cat.state) {
-            CatState.IDLE   -> behavior.idleHeadTurnAmpDeg * sin(cat.animTimeSec * 0.8f)
-            CatState.DOZING -> behavior.idleHeadTurnAmpDeg * 0.3f * sin(cat.animTimeSec * 0.35f)
-            else            -> 0f
-        }
-        val reactHeadTurn = when (cat.state) {
-            CatState.REACTING    -> behavior.reactHeadTurnAmpDeg * sin(cat.stateElapsedSec * 5f)
-            CatState.PAUSED_WALK -> behavior.idleHeadTurnAmpDeg * 1.5f * sin(cat.animTimeSec * 1.2f)
-            else                 -> 0f
-        }
-        Matrix.translateM(transform, 0, 0f, y + walkBob + shiver, 0f)
-        Matrix.rotateM(transform, 0, cat.yawDeg + cat.modelYawOffsetDeg + idleHeadTurn + reactHeadTurn, 0f, 1f, 0f)
-        Matrix.scaleM(transform, 0, cat.modelScale, cat.modelScale * breathe, cat.modelScale)
-        // Keep the source model's local pivot unchanged; vertical placement is controlled by world y offset.
-
-        val carrierInst = tm.getInstance(cat.carrierEntity)
-        if (carrierInst != 0) {
-            tm.setTransform(carrierInst, transform)
-        }
-    }
-
-    private fun applyAnimation(cat: CatActor) {
-        val animator = cat.animator
-        if (animator.animationCount <= 0) return
-        // Headbutt and blink only key the spine/head and eyelids respectively.
-        // Apply a complete pose first so unkeyed limbs never freeze mid-stride.
-        val clip = when (cat.state) {
-            CatState.DOZING -> cat.clips.sleep
-            CatState.PLAYING -> cat.clips.activities.getValue(cat.activity)
-            CatState.WALKING -> if (cat.running) cat.clips.run else cat.clips.walking
-            CatState.PAUSED_WALK -> cat.clips.look
-            CatState.REACTING -> if (cat.reactingLookAtClock) cat.clips.look else cat.clips.react
-            CatState.GROOMING, CatState.STRETCHING -> cat.clips.react
-            CatState.IDLE -> cat.clips.idle
-        }
-        val duration = animator.getAnimationDuration(clip).coerceAtLeast(0.1f)
-        val time = when (cat.state) {
-            CatState.PLAYING -> when (cat.activity) {
-                CatActivity.FLOP -> duration - kotlin.math.abs(duration - cat.stateElapsedSec)
-                CatActivity.SIT -> cat.stateElapsedSec % duration
-                else -> cat.stateElapsedSec.coerceAtMost(duration)
-            }
-            CatState.REACTING -> easeInOut((cat.stateElapsedSec / duration).coerceIn(0f, 1f)) * duration
-            CatState.STRETCHING -> (cat.stretchingDurationSec / cat.stretchingTargetSec.coerceAtLeast(0.1f))
-                .coerceIn(0f, 1f) * duration
-            else -> cat.animTimeSec % duration
-        }
-        if (clip == cat.clips.react) {
-            animator.applyAnimation(cat.clips.idle, cat.animTimeSec % animator.getAnimationDuration(cat.clips.idle))
-        }
-        animator.applyAnimation(clip, time)
-        if (cat.state == CatState.IDLE && cat.blinkDurationSec > 0f) {
-            val progress = (cat.blinkElapsedSec / cat.blinkDurationSec).coerceIn(0f, 1f)
-            animator.applyAnimation(cat.clips.blink, progress * animator.getAnimationDuration(cat.clips.blink))
-        }
-        engine?.transformManager?.let {
-            cat.expression.apply(it, cat, attention, forbiddenRect, widthPx, heightPx)
-        }
-        animator.updateBoneMatrices()
-    }
-
     private fun transitionToIdle(cat: CatActor) {
         cat.state = CatState.IDLE
         cat.stateElapsedSec = 0f
@@ -933,11 +654,6 @@ internal class CatRenderer(private val context: Context, private val attention: 
         }
     }
 
-    private fun easeInOut(t: Float): Float {
-        val x = t.coerceIn(0f, 1f)
-        return (0.5 - 0.5 * cos(x * PI)).toFloat()
-    }
-
     // Standard cubic smoothstep: guarantees f(0)=0, f(1)=1, f'(0)=f'(1)=0
     private fun smoothstep(t: Float): Float {
         val x = t.coerceIn(0f, 1f)
@@ -951,35 +667,7 @@ internal class CatRenderer(private val context: Context, private val attention: 
         return currentDeg + step
     }
 
-    private fun syncSurfaceAndSwapChain(eng: Engine) {
-        val nextSurface: Surface?
-        val nextWidth: Int
-        val nextHeight: Int
-        synchronized(lock) {
-            nextSurface = pendingSurface
-            nextWidth = pendingWidthPx
-            nextHeight = pendingHeightPx
-        }
-
-        if (nextWidth > 0 && nextHeight > 0 && (nextWidth != widthPx || nextHeight != heightPx)) {
-            if (swapChain != null) eng.flushAndWait()
-            updateCameraProjection(nextWidth, nextHeight)
-        }
-
-        if (nextSurface === outputSurface) return
-
-        swapChain?.let {
-            eng.destroySwapChain(it)
-            swapChain = null
-        }
-
-        outputSurface = nextSurface
-        if (nextSurface != null && nextSurface.isValid) {
-            swapChain = eng.createSwapChain(nextSurface)
-        }
-    }
-
-    private fun initialPoint(index: Int): PointF {
+    fun initialPoint(index: Int): PointF {
         val baseY = if (heightPx > widthPx) heightPx * 0.955f else heightPx * 0.992f
         val x = if (heightPx > widthPx) {
             widthPx * 0.5f
@@ -991,7 +679,9 @@ internal class CatRenderer(private val context: Context, private val attention: 
         return PointF(x, baseY)
     }
 
-    private fun initializeCatPositionsIfNeeded() {
+    fun resize(width: Int, height: Int) {
+        widthPx = width
+        heightPx = height
         cats.forEachIndexed { index, cat ->
             if (cat.positionPx.x <= 2f && cat.positionPx.y <= 2f) {
                 val start = initialPoint(index)
@@ -1001,54 +691,4 @@ internal class CatRenderer(private val context: Context, private val attention: 
         }
     }
 
-    @MainThread
-    fun destroy() {
-        val eng = engine ?: return
-        val scn = scene
-        cats.forEach { cat ->
-            scn?.removeEntities(cat.asset.entities)
-            assetLoader?.destroyAsset(cat.asset)
-            runCatching {
-                if (eng.transformManager.hasComponent(cat.carrierEntity)) {
-                    eng.transformManager.destroy(cat.carrierEntity)
-                }
-            }
-            EntityManager.get().destroy(cat.carrierEntity)
-        }
-        cats.clear()
-
-        if (lightEntity != 0) {
-            scn?.removeEntity(lightEntity)
-            runCatching { eng.destroyEntity(lightEntity) }
-            EntityManager.get().destroy(lightEntity)
-            lightEntity = 0
-        }
-
-        resourceLoader?.destroy()
-        assetLoader?.destroy()
-        materialProvider?.destroyMaterials()
-        materialProvider?.destroy()
-
-        swapChain?.let { eng.destroySwapChain(it) }
-        view?.let { eng.destroyView(it) }
-        renderer?.let { eng.destroyRenderer(it) }
-        scene?.let { eng.destroyScene(it) }
-        camera?.let {
-            eng.destroyCameraComponent(it.entity)
-            EntityManager.get().destroy(it.entity)
-        }
-
-        eng.destroy()
-        swapChain = null
-        outputSurface = null
-        pendingSurface = null
-        camera = null
-        view = null
-        scene = null
-        renderer = null
-        assetLoader = null
-        resourceLoader = null
-        materialProvider = null
-        engine = null
-    }
 }

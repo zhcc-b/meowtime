@@ -6,7 +6,7 @@ import android.view.ViewGroup
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.mytime.ui.theme.CatOverlayView
+import com.example.mytime.cat.CatOverlayView
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
