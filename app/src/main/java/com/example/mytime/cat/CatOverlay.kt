@@ -1,5 +1,6 @@
 package com.example.mytime.cat
 
+import com.example.mytime.ui.AnimationCadence
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -66,16 +67,15 @@ internal class CatOverlayView(context: Context, attention: CatAttention) : Frame
         }
     }
 
+    private val cadence = AnimationCadence()
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!isAttached || !isEnabledCats || !loopRunning) return
-            renderer.render(frameTimeNanos)
-            textureView.translationX = renderer.catCenterPx - textureView.left - textureView.width * 0.5f
-            // Do not wake for every display vsync.  On older devices this overlay otherwise
-            // keeps the CPU/GPU busy even while the cats are resting.
-            val delayMs = (renderer.behavior.targetFrameIntervalNs.get() / 1_000_000L)
-                .coerceAtLeast(MIN_FRAME_DELAY_MS)
-            Choreographer.getInstance().postFrameCallbackDelayed(this, delayMs)
+            if (cadence.shouldDraw(frameTimeNanos)) {
+                renderer.render(frameTimeNanos)
+                textureView.translationX = renderer.catCenterPx - textureView.left - textureView.width * 0.5f
+            }
+            Choreographer.getInstance().postFrameCallback(this)
         }
     }
 
@@ -242,10 +242,6 @@ internal class CatOverlayView(context: Context, attention: CatAttention) : Frame
         if (!receiverRegistered) return
         runCatching { context.unregisterReceiver(clockReceiver) }
         receiverRegistered = false
-    }
-
-    private companion object {
-        const val MIN_FRAME_DELAY_MS = 16L
     }
 }
 

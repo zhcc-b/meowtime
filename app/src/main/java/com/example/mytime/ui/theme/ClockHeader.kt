@@ -1,5 +1,6 @@
 package com.example.mytime.ui.theme
 
+import com.example.mytime.ui.animateAt30Fps
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -113,11 +114,10 @@ private fun BatteryIndicator(
             chargePhase = 0f
             return@LaunchedEffect
         }
-        while (true) {
-            chargePhase = (chargePhase + 0.05f) % 1f
-            // The decorative charge flow updates at 12fps to stay within the app's
-            // performance budget on older devices.
-            kotlinx.coroutines.delay(83L)
+        val initialPhase = chargePhase
+        animateAt30Fps { elapsedMs ->
+            // Keep the original 20 steps of 83 ms per cycle.
+            chargePhase = (initialPhase + (elapsedMs % 1660L) / 1660f) % 1f
         }
     }
 

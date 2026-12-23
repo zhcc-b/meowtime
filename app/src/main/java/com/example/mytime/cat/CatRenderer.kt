@@ -36,7 +36,7 @@ internal fun catViewport(width: Int, height: Int): CatViewport {
 /** Filament engine and window operations are owned by the Android main thread. */
 internal class CatRenderer(private val context: Context, private val attention: CatAttention) {
     private val lock = Any()
-    val behavior = CatBehavior(attention)
+    val behavior = CatBehavior()
     private val cats get() = behavior.cats
     private var engine: Engine? = null
     private var renderer: Renderer? = null

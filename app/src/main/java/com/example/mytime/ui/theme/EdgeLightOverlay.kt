@@ -1,12 +1,12 @@
 package com.example.mytime.ui.theme
 
+import com.example.mytime.ui.animateAt30Fps
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -16,24 +16,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.example.mytime.ui.EdgeLightMode
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlin.math.PI
 import kotlin.math.sin
-
-private const val EDGE_LIGHT_FRAME_INTERVAL_MS = 83L
 
 @Composable
 private fun rememberEdgeAnimationMillis(mode: EdgeLightMode): State<Long> {
     val elapsedMillis = remember(mode) { mutableStateOf(0L) }
     LaunchedEffect(mode) {
-        val startTimeNs = withFrameNanos { it }
-        while (isActive) {
-            withFrameNanos { frameTimeNs ->
-                elapsedMillis.value = (frameTimeNs - startTimeNs) / 1_000_000L
-            }
-            delay(EDGE_LIGHT_FRAME_INTERVAL_MS)
-        }
+        animateAt30Fps { elapsedMillis.value = it }
     }
     return elapsedMillis
 }

@@ -1,5 +1,6 @@
 package com.example.mytime.ui.theme
 
+import com.example.mytime.ui.animateAt30Fps
 import android.util.Log
 import android.view.TextureView
 import androidx.compose.foundation.Canvas
@@ -10,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -28,8 +28,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.example.mytime.ui.ParticleWeather
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
@@ -56,7 +54,7 @@ fun SeamlessParticleLayer(weather: ParticleWeather, nightMode: Boolean, isolated
 
     var elapsedMillis by remember(weather) { mutableStateOf(0L) }
     LaunchedEffect(weather) {
-        drawWeatherFrames { elapsedMillis = it }
+        animateAt30Fps { elapsedMillis = it }
     }
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -97,12 +95,12 @@ private fun IsolatedWeatherSurface(
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var renderer: GlWeatherRenderer? = null
             try {
-                drawWeatherFrames { millis ->
+                animateAt30Fps { millis ->
                     val target = view.surfaceTexture
                     if (target == null || !view.isShown || !view.isAttachedToWindow) {
                         renderer?.close()
                         renderer = null
-                        return@drawWeatherFrames
+                        return@animateAt30Fps
                     }
                     if (renderer?.target !== target) {
                         renderer?.close()
@@ -123,16 +121,6 @@ private fun IsolatedWeatherSurface(
         }
     }
 }
-
-private suspend fun drawWeatherFrames(drawFrame: (Long) -> Unit) {
-    val start = withFrameNanos { it }
-    while (kotlin.coroutines.coroutineContext.isActive) {
-        withFrameNanos { frame -> drawFrame((frame - start) / 1_000_000L) }
-        delay(PARTICLE_FRAME_INTERVAL_MS)
-    }
-}
-
-private const val PARTICLE_FRAME_INTERVAL_MS = 33L
 
 private data class WeatherPalette(
     val skyTop: Color,
