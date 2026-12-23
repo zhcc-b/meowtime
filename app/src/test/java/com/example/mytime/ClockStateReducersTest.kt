@@ -1,5 +1,7 @@
 package com.example.mytime
 
+import com.example.mytime.clock.TimerEngine
+
 import com.example.mytime.ui.ClockMode
 import com.example.mytime.ui.ClockState
 import com.example.mytime.ui.ClockStateReducers
@@ -17,7 +19,7 @@ import org.junit.Test
 class ClockStateReducersTest {
     @Test
     fun countdownEndingStopsTimerAndRaisesAlert() {
-        val result = ClockStateReducers.advanceModeState(
+        val result = TimerEngine.advanceModeState(
             ClockState(
                 clockMode = ClockMode.COUNTDOWN,
                 timerRunning = true,
@@ -29,12 +31,12 @@ class ClockStateReducersTest {
         assertFalse(result.state.timerRunning)
         assertTrue(result.triggerSound)
         assertEquals(EdgeLightMode.TIMER_ALERT, result.edgeLightMode)
-        assertEquals(ClockStateReducers.ModeMessage.COUNTDOWN_DONE, result.message)
+        assertEquals(TimerEngine.ModeMessage.COUNTDOWN_DONE, result.message)
     }
 
     @Test
     fun pomodoroFocusEndingSwitchesToBreak() {
-        val result = ClockStateReducers.advanceModeState(
+        val result = TimerEngine.advanceModeState(
             ClockState(
                 clockMode = ClockMode.POMODORO,
                 timerRunning = true,
@@ -52,12 +54,12 @@ class ClockStateReducersTest {
         assertEquals(3, result.state.completedPomodoros)
         assertTrue(result.triggerSound)
         assertEquals(EdgeLightMode.TIMER_ALERT, result.edgeLightMode)
-        assertEquals(ClockStateReducers.ModeMessage.FOCUS_DONE, result.message)
+        assertEquals(TimerEngine.ModeMessage.FOCUS_DONE, result.message)
     }
 
     @Test
     fun pomodoroBreakEndingSwitchesBackToFocus() {
-        val result = ClockStateReducers.advanceModeState(
+        val result = TimerEngine.advanceModeState(
             ClockState(
                 clockMode = ClockMode.POMODORO,
                 timerRunning = true,
@@ -73,12 +75,12 @@ class ClockStateReducersTest {
         assertEquals(5, result.state.completedBreaks)
         assertTrue(result.triggerSound)
         assertEquals(EdgeLightMode.TIMER_ALERT, result.edgeLightMode)
-        assertEquals(ClockStateReducers.ModeMessage.BREAK_DONE, result.message)
+        assertEquals(TimerEngine.ModeMessage.BREAK_DONE, result.message)
     }
 
     @Test
     fun stopwatchEveryThirtyMinutesRaisesBreakReminderOnly() {
-        val result = ClockStateReducers.advanceModeState(
+        val result = TimerEngine.advanceModeState(
             ClockState(
                 clockMode = ClockMode.STOPWATCH,
                 timerRunning = true,
@@ -89,7 +91,7 @@ class ClockStateReducersTest {
         assertEquals(30 * 60, result.state.stopwatchElapsedSeconds)
         assertFalse(result.triggerSound)
         assertEquals(EdgeLightMode.BREAK_REMINDER, result.edgeLightMode)
-        assertEquals(ClockStateReducers.ModeMessage.BREAK_NUDGE, result.message)
+        assertEquals(TimerEngine.ModeMessage.BREAK_NUDGE, result.message)
     }
 
     @Test
