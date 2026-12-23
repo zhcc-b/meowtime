@@ -87,6 +87,7 @@ fun FlipClockScreen(
     // not of the current clock hour. AUTO selects this theme at night by itself.
     val isNightTheme = state.activeThemePreset == ThemePreset.NIGHT
 
+    val glassWeather = rememberGlassWeather(state)
     val attention = remember { CatAttention() }
     val observeCat = if (state.isCatSystemEnabled && !state.isSettingsVisible) {
         Modifier.motionEventSpy(attention::observe)
@@ -130,7 +131,7 @@ fun FlipClockScreen(
             SeamlessParticleLayer(
                 state.particleWeather, state.useNightWeatherBackdrop,
                 state.currentHour24 + (state.minute.toIntOrNull() ?: 0) / 60f,
-                !state.isParticleWeatherAuto, state.weatherScene
+                !state.isParticleWeatherAuto, state.weatherScene, glassWeather
             )
         }
 
@@ -155,22 +156,23 @@ fun FlipClockScreen(
             translationY = clockShift(safeParallax.y, state.burnInOffset.y, room)
         }
 
-        ClockContent(
-            state = state,
-            onPlayAudio = onPlayAudio,
-            onToggleSettings = onOpenSettings,
-            onOpenAlarmSettings = { shouldScrollToAlarmSettings = true; onOpenSettings() },
-            onSetClockMode = onSetClockMode,
-            onToggleModeRunning = onToggleModeRunning,
-            onResetMode = onResetMode,
-            onSetPomodoroFocus = onSetPomodoroFocus,
-            onSetPomodoroBreak = onSetPomodoroBreak,
-            onSetCountdown = onSetCountdown,
-            mainDisplayModifier = mainDisplayTransform,
-            onTimeBoundsChanged = { timeRect = it },
-            modifier = Modifier.alpha(settingsDim)
-        )
-
+        CompositionLocalProvider(LocalGlassWeather provides glassWeather) {
+            ClockContent(
+                state = state,
+                onPlayAudio = onPlayAudio,
+                onToggleSettings = onOpenSettings,
+                onOpenAlarmSettings = { shouldScrollToAlarmSettings = true; onOpenSettings() },
+                onSetClockMode = onSetClockMode,
+                onToggleModeRunning = onToggleModeRunning,
+                onResetMode = onResetMode,
+                onSetPomodoroFocus = onSetPomodoroFocus,
+                onSetPomodoroBreak = onSetPomodoroBreak,
+                onSetCountdown = onSetCountdown,
+                mainDisplayModifier = mainDisplayTransform,
+                onTimeBoundsChanged = { timeRect = it },
+                modifier = Modifier.alpha(settingsDim)
+            )
+        }
 
         SettingsMenu(
             visible = state.isSettingsVisible,

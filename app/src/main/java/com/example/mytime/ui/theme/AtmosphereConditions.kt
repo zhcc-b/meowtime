@@ -61,22 +61,27 @@ internal fun ParticleWeather.skyConditions(live: WeatherScene? = null): SkyCondi
     )
 }
 
-internal fun skyElevation(
+internal data class SunPosition(val elevation: Float, val x: Float)
+
+internal fun sunPosition(
     hour: Float, night: Boolean, manual: Boolean,
     live: WeatherScene? = null, now: Instant = Instant.now()
-): Float {
+): SunPosition {
     val today = live?.let { data ->
         val date = now.atZone(data.zone).toLocalDate()
         data.days.firstOrNull { Instant.ofEpochSecond(it.sunrise).atZone(data.zone).toLocalDate() == date }
     }
+    var progress = (hour - 6f) / 12f
     val elevation = when {
         today != null -> {
             val phase = (now.epochSecond - today.sunrise).toDouble() / (today.sunset - today.sunrise)
+            progress = phase.toFloat()
             sin(Math.PI * phase.coerceIn(-0.5, 1.5)).toFloat()
         }
         live?.daylight != null -> if (live.daylight) 0.77f else -0.4f
         night -> -0.4f
         else -> cos((hour - 12.0) * Math.PI / 12.0).toFloat()
     }
-    return if (manual && elevation < 0f) 0.77f else elevation
+    if (manual && elevation < 0f) return SunPosition(0.77f, -0.24f)
+    return SunPosition(elevation, if (elevation < -0.14f) -0.24f else (progress.coerceIn(0f, 1f) - 0.5f) * 0.78f)
 }

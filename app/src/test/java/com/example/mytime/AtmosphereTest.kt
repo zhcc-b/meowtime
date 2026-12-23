@@ -3,7 +3,7 @@ package com.example.mytime
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.theme.noiseTexel
 import com.example.mytime.ui.theme.skyConditions
-import com.example.mytime.ui.theme.skyElevation
+import com.example.mytime.ui.theme.sunPosition
 import com.example.mytime.weather.SolarDay
 import com.example.mytime.weather.WeatherScene
 import java.time.Instant
@@ -13,10 +13,10 @@ import org.junit.Test
 
 class AtmosphereTest {
     @Test fun manualDaylightAndAutomaticNight() {
-        assertTrue(skyElevation(23f, false, true) > 0f)
-        assertTrue(skyElevation(23f, true, false) < 0f)
-        assertEquals(0f, skyElevation(18f, false, false), 0.0001f)
-        assertTrue(skyElevation(12f, false, false) > 0f)
+        assertTrue(sunPosition(23f, false, true).elevation > 0f)
+        assertTrue(sunPosition(23f, true, false).elevation < 0f)
+        assertEquals(0f, sunPosition(18f, false, false).elevation, 0.0001f)
+        assertTrue(sunPosition(12f, false, false).elevation > 0f)
     }
 
     @Test fun everyWeatherHasDistinctValidParameters() {
@@ -38,11 +38,11 @@ class AtmosphereTest {
         listOf(SolarDay(rise.epochSecond, set.epochSecond)), ZoneId.of("America/Toronto"))
 
     @Test fun skyUsesForecastInstantsAcrossTimeZones() {
-        assertEquals(0f, skyElevation(0f, false, false, live, rise), 0.0001f)
-        assertEquals(0f, skyElevation(0f, false, false, live, set), 0.0001f)
-        assertTrue(skyElevation(0f, false, false, live, set.minusSeconds(900)) > 0f)
-        assertTrue(skyElevation(0f, false, false, live, set.plusSeconds(900)) < 0f)
-        assertTrue(skyElevation(0f, false, true, live, set.plusSeconds(900)) > 0f)
+        assertEquals(0f, sunPosition(0f, false, false, live, rise).elevation, 0.0001f)
+        assertEquals(0f, sunPosition(0f, false, false, live, set).elevation, 0.0001f)
+        assertTrue(sunPosition(0f, false, false, live, set.minusSeconds(900)).elevation > 0f)
+        assertTrue(sunPosition(0f, false, false, live, set.plusSeconds(900)).elevation < 0f)
+        assertTrue(sunPosition(0f, false, true, live, set.plusSeconds(900)).elevation > 0f)
     }
 
     @Test fun measuredRainAndWindReplacePresets() {

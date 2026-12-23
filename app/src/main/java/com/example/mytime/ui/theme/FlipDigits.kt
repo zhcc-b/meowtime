@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -82,6 +84,7 @@ fun FlipDigit(value: String, font: ClockFont, fontSize: Float, compact: Boolean 
     val slotHeight = with(density) { (fontSize * if (compact) 1.08f else 1.12f).sp.toDp() }
     val gap = if (compact) 1.dp else 2.dp
     val totalHeight = slotHeight + gap
+    val layer = rememberGlassLayer(clock = true, compact = compact)
     val flipDuration = if (compact) 720 else 860
     val topEnd = if (compact) 220 else 250
     val holdStart = if (compact) 280 else 330
@@ -92,6 +95,7 @@ fun FlipDigit(value: String, font: ClockFont, fontSize: Float, compact: Boolean 
             outgoingValue = currentValue
             currentValue = value
             progress.snapTo(0f)
+            var released = false
             progress.animateTo(
                 1f,
                 keyframes {
@@ -102,7 +106,12 @@ fun FlipDigit(value: String, font: ClockFont, fontSize: Float, compact: Boolean 
                     0.54f at holdEnd
                     1f at flipDuration
                 }
-            )
+            ) {
+                if (!released && this.value >= 0.5f) {
+                    layer?.motion?.flip()
+                    released = true
+                }
+            }
             outgoingValue = currentValue
         }
     }
@@ -211,6 +220,13 @@ fun FlipDigit(value: String, font: ClockFont, fontSize: Float, compact: Boolean 
             strength = (if (compact) 0.18f else 0.24f) + hingePulse * (if (compact) 0.22f else 0.34f),
             compact = compact
         )
+        if (layer != null) {
+            Canvas(Modifier.matchParentSize().onSizeChanged {
+                layer.resize(it.width.toFloat(), it.height.toFloat(), (if (compact) 18f else 28f) * density.density)
+            }.graphicsLayer()) {
+                layer.paint(drawContext.canvas.nativeCanvas)
+            }
+        }
     }
 }
 

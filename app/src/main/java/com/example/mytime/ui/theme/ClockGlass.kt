@@ -26,7 +26,7 @@ internal fun LiquidGlassSurface(
     highlightAlpha: Float = 0.22f,
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(modifier.frostedGlass(shape, whiteAlpha = highlightAlpha.coerceIn(0.10f, 0.18f)).padding(padding), content = content)
+    Box(modifier.cardWeather(shape).frostedGlass(shape, whiteAlpha = highlightAlpha.coerceIn(0.10f, 0.18f)).padding(padding), content = content)
 }
 
 @Composable
@@ -46,7 +46,7 @@ internal fun SettingsCardSurface(
     padding: PaddingValues = PaddingValues(0.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(modifier.frostedGlass(shape, whiteAlpha = 0.11f, shadeAlpha = 0.14f).padding(padding), content = content)
+    Box(modifier.cardWeather(shape).frostedGlass(shape, whiteAlpha = 0.11f, shadeAlpha = 0.14f).padding(padding), content = content)
 }
 
 @Composable

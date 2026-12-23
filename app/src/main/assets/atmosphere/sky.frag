@@ -4,7 +4,7 @@ precision highp float;
 varying highp vec2 uv;
 uniform sampler2D lattice;
 uniform vec4 climate; // cloud cover, gloom, wind, fog
-uniform vec4 scene;   // aspect, elapsed seconds, solar altitude, night override
+uniform vec4 scene;   // aspect, elapsed seconds, solar altitude, horizontal sun position
 #define u_cover climate.x
 #define u_evo (scene.y * 0.032 * climate.z)
 const vec2 u_sunset = vec2(1.0, 1.0);
@@ -256,9 +256,9 @@ void main() {
     float h = p.y;
     p = vec2((p.x - 0.5) * aspect, h);
     float sunEl = scene.z;
-    float day = smoothstep(-0.14, 0.12, sunEl) * (1.0 - scene.w);
-    float dusk = (1.0 - smoothstep(0.04, 0.30, abs(sunEl))) * (1.0 - scene.w);
-    vec2 source = vec2(-0.24 * scene.x, mix(0.76, 0.18 + 0.65 * sunEl, day));
+    float day = smoothstep(-0.14, 0.12, sunEl);
+    float dusk = (1.0 - smoothstep(0.04, 0.30, abs(sunEl)));
+    vec2 source = vec2(scene.w * scene.x, mix(0.76, 0.18 + 0.65 * sunEl, day));
     vec3 rd = normalize(vec3(p, 1.0));
     vec3 sunDir = normalize(vec3(source, 1.0));
     float wide = 0.0;

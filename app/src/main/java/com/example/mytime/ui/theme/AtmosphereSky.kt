@@ -51,7 +51,7 @@ internal class AtmosphereSky(source: String, link: (String, String) -> Int) {
         check(GL.glGetError() == GL.GL_NO_ERROR) { "Weather noise texture initialization failed" }
     }
 
-    fun draw(width: Int, height: Int, seconds: Float, conditions: SkyConditions, elevation: Float) {
+    fun draw(width: Int, height: Int, seconds: Float, conditions: SkyConditions, sun: SunPosition) {
         val resolution = when {
             conditions.snow > 0f -> 800f
             conditions.rain > 0f -> 960f
@@ -76,7 +76,7 @@ internal class AtmosphereSky(source: String, link: (String, String) -> Int) {
         GL.glUseProgram(sky)
         GL.glBindTexture(GL.GL_TEXTURE_2D, textures[0])
         GL.glUniform4f(climate, conditions.cover, conditions.gloom, conditions.wind, conditions.fog)
-        GL.glUniform4f(scene, width.toFloat() / height, seconds, elevation, 0f)
+        GL.glUniform4f(scene, width.toFloat() / height, seconds, sun.elevation, sun.x)
         GL.glUniform4f(fall, conditions.rain, conditions.snow, conditions.strength, conditions.direction)
         val delta = (seconds - previousTime).coerceIn(0f, 1f)
         previousTime = seconds

@@ -22,16 +22,17 @@ import kotlinx.coroutines.CancellationException
 
 @Composable
 internal fun SeamlessParticleLayer(
-    weather: ParticleWeather, nightMode: Boolean, hour: Float, manual: Boolean, live: WeatherScene? = null
+    weather: ParticleWeather, nightMode: Boolean, hour: Float, manual: Boolean, live: WeatherScene? = null,
+    glass: GlassWeather? = null
 ) {
     val conditions = remember(weather, live, manual) { weather.skyConditions(if (manual) null else live) }
-    val elevation = remember(hour, nightMode, manual, live) {
-        skyElevation(hour, nightMode, manual, live)
+    val position = remember(hour, nightMode, manual, live) {
+        sunPosition(hour, nightMode, manual, live)
     }
     var texture by remember { mutableStateOf<TextureView?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val sky by rememberUpdatedState(conditions)
-    val altitude by rememberUpdatedState(elevation)
+    val sun by rememberUpdatedState(position)
 
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -43,7 +44,7 @@ internal fun SeamlessParticleLayer(
             }
         }
     )
-    LaunchedEffect(texture, lifecycle) {
+    LaunchedEffect(texture, lifecycle, glass) {
         val view = texture ?: return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var renderer: GlWeatherRenderer? = null
@@ -62,7 +63,8 @@ internal fun SeamlessParticleLayer(
                         renderer?.close()
                         renderer = GlWeatherRenderer(target, source)
                     }
-                    renderer?.draw(view.width, view.height, millis / 1000f, sky, altitude)
+                    renderer?.draw(view.width, view.height, millis / 1000f, sky, sun)
+                    glass?.frame(millis, sky, sun.elevation, sun.x)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

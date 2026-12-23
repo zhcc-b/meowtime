@@ -42,10 +42,10 @@ internal class GlWeatherRenderer(val target: SurfaceTexture, source: String) : A
         }
     }
 
-    fun draw(width: Int, height: Int, seconds: Float, conditions: SkyConditions, elevation: Float) {
+    fun draw(width: Int, height: Int, seconds: Float, conditions: SkyConditions, sun: SunPosition) {
         if (width <= 0 || height <= 0) return
         bound {
-            sky.draw(width, height, seconds, conditions, elevation)
+            sky.draw(width, height, seconds, conditions, sun)
             check(EGL14.eglSwapBuffers(display, surface)) { "Weather EGL swap failed" }
         }
     }
