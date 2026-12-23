@@ -10,7 +10,6 @@ import androidx.compose.ui.res.stringResource
 import com.example.mytime.R
 import com.example.mytime.ui.ClockMode
 import com.example.mytime.ui.ClockState
-import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.PomodoroPhase
 
 internal data class TimerDisplay(val hour: String, val minute: String, val second: String, val amPm: String = "")
@@ -81,36 +80,6 @@ internal fun ClockState.dailyAlarmProgressFraction(): Float {
     }
     val remaining = secondsUntilDailyAlarm()
     return 1f - (remaining / (24f * 60f * 60f))
-}
-
-@Composable
-private fun ParticleWeather.portraitSummary(): String {
-    return when (this) {
-        ParticleWeather.SNOW -> stringResource(id = R.string.weather_heavy_snow)
-        ParticleWeather.BLIZZARD -> stringResource(id = R.string.weather_blizzard)
-        ParticleWeather.RAIN -> stringResource(id = R.string.weather_night_rain)
-        ParticleWeather.DRIZZLE -> stringResource(id = R.string.weather_soft_drizzle)
-        ParticleWeather.CLOUDY -> stringResource(id = R.string.weather_multi_cloudy)
-        ParticleWeather.FOG -> stringResource(id = R.string.weather_dense_fog)
-        ParticleWeather.HAIL -> stringResource(id = R.string.weather_hail)
-        ParticleWeather.WIND -> stringResource(id = R.string.weather_wind)
-        ParticleWeather.SUNNY -> stringResource(id = R.string.weather_clear_night)
-    }
-}
-
-private fun ParticleWeather.portraitTemperature(): String {
-    val temp = when (this) {
-        ParticleWeather.SUNNY -> 1
-        ParticleWeather.CLOUDY -> -1
-        ParticleWeather.FOG -> -3
-        ParticleWeather.RAIN -> 2
-        ParticleWeather.SNOW -> -2
-        ParticleWeather.BLIZZARD -> -8
-        ParticleWeather.HAIL -> -4
-        ParticleWeather.WIND -> -5
-        ParticleWeather.DRIZZLE -> 0
-    }
-    return "${temp}°C"
 }
 
 internal fun formatCountdownLabel(totalSeconds: Int): String {

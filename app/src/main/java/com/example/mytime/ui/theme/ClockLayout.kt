@@ -14,8 +14,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -24,7 +22,6 @@ import androidx.compose.ui.unit.sp
 import com.example.mytime.R
 import com.example.mytime.ui.ClockMode
 import com.example.mytime.ui.ClockState
-import com.example.mytime.ui.PomodoroPhase
 import com.example.mytime.ui.UiFontFamily
 import com.example.mytime.ui.profile
 
@@ -223,73 +220,6 @@ private fun PortraitClockContent(
         Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.BottomStart) {
             if (state.isSoundButtonVisible) AudioButton(onPlayAudio, Modifier)
             if (state.dailyAlarmEnabled) DailyAlarmHint(state, onOpenAlarmSettings, Modifier.align(Alignment.BottomEnd))
-        }
-    }
-}
-
-@Composable
-private fun PomodoroInfoCard(state: ClockState, modifier: Modifier = Modifier) {
-    val nextPomodoroLabel = stringResource(id = R.string.next_pomodoro_in, state.pomodoroFocusMinutes)
-    val currentRemaining = when (state.clockMode) {
-        ClockMode.POMODORO -> formatCountdownLabel(state.pomodoroRemainingSeconds)
-        ClockMode.COUNTDOWN -> formatCountdownLabel(state.countdownRemainingSeconds)
-        else -> formatCountdownLabel(state.pomodoroFocusMinutes * 60)
-    }
-    val progress = when (state.clockMode) {
-        ClockMode.POMODORO -> {
-            val total = if (state.pomodoroPhase == PomodoroPhase.FOCUS) {
-                state.pomodoroFocusMinutes * 60
-            } else {
-                state.pomodoroBreakMinutes * 60
-            }
-            1f - (state.pomodoroRemainingSeconds / total.coerceAtLeast(1).toFloat())
-        }
-        ClockMode.COUNTDOWN -> 1f - (state.countdownRemainingSeconds / (state.countdownDurationMinutes * 60).coerceAtLeast(1).toFloat())
-        ClockMode.STOPWATCH -> (state.stopwatchElapsedSeconds % 3600) / 3600f
-        ClockMode.CLOCK -> 0.38f
-    }.coerceIn(0f, 1f)
-
-    SettingsCardSurface(
-        shape = RoundedCornerShape(28.dp),
-        padding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-        modifier = modifier
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ThemePresetPill(label = nextPomodoroLabel)
-            Text(
-                text = stringResource(id = R.string.current_remaining, currentRemaining),
-                color = LiquidGlassText.copy(alpha = 0.9f),
-                fontSize = 16.sp,
-                fontFamily = UiFontFamily
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(progress)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    Color(0xFFD6EAFF).copy(alpha = 0.88f),
-                                    Color(0xFF8CB9E8).copy(alpha = 0.72f)
-                                )
-                            )
-                        )
-                )
-            }
-            Text(
-                text = state.modeHeadline(),
-                color = LiquidGlassText.copy(alpha = 0.62f),
-                fontSize = 13.sp,
-                fontFamily = UiFontFamily
-            )
         }
     }
 }

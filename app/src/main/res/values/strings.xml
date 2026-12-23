@@ -46,8 +46,6 @@
     <string name="mode_countdown_duration">Countdown minutes</string>
     <string name="mode_stopwatch_stats">Elapsed %1$s</string>
     <string name="mode_clock_hint">Theme presets shape the large ambient clock.</string>
-    <string name="current_remaining">Current: %1$s Remaining</string>
-    <string name="next_pomodoro_in">Next Pomodoro: in %1$d Min</string>
     <string name="focus_stats">Focused %1$s · %2$d pomodoros · %3$d breaks</string>
     <string name="companion_focus_done">Focus round complete. Cat says take a breath.</string>
     <string name="companion_break_done">Break is over. Cat is ready for the next round.</string>
@@ -85,12 +83,6 @@
     <string name="weather_wind">Wind</string>
     <string name="weather_drizzle">Drizzle</string>
     <string name="weather_blizzard">Blizzard</string>
-    <string name="weather_heavy_snow">Heavy Snow</string>
-    <string name="weather_multi_cloudy">Multi-cloudy</string>
-    <string name="weather_dense_fog">Dense Fog</string>
-    <string name="weather_night_rain">Night Rain</string>
-    <string name="weather_soft_drizzle">Soft Drizzle</string>
-    <string name="weather_clear_night">Clear Night</string>
     <string name="cd_settings">Open settings</string>
     <string name="cd_play_sound">Play sound</string>
     <string name="location_permission_title">Location access</string>

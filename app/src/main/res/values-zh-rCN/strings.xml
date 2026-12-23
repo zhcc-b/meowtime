@@ -45,8 +45,6 @@
     <string name="mode_countdown_duration">倒计时分钟</string>
     <string name="mode_stopwatch_stats">已累计 %1$s</string>
     <string name="mode_clock_hint">主题预设会一起调整大屏时钟的氛围。</string>
-    <string name="current_remaining">当前：剩余 %1$s</string>
-    <string name="next_pomodoro_in">下一次番茄：%1$d 分钟后</string>
     <string name="focus_stats">今日专注 %1$s · 完成 %2$d 次番茄 · %3$d 次休息</string>
     <string name="companion_focus_done">这一轮专注结束了，猫猫提醒你缓一口气。</string>
     <string name="companion_break_done">休息结束，猫猫等你回到下一轮。</string>
@@ -84,12 +82,6 @@
     <string name="weather_wind">刮风</string>
     <string name="weather_drizzle">毛毛雨</string>
     <string name="weather_blizzard">暴雪</string>
-    <string name="weather_heavy_snow">大雪</string>
-    <string name="weather_multi_cloudy">多层云</string>
-    <string name="weather_dense_fog">浓雾</string>
-    <string name="weather_night_rain">夜雨</string>
-    <string name="weather_soft_drizzle">细雨</string>
-    <string name="weather_clear_night">晴夜</string>
     <string name="cd_settings">打开设置</string>
     <string name="cd_play_sound">播放声音</string>
     <string name="location_permission_title">位置权限</string>
