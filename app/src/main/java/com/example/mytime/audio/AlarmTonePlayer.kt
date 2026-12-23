@@ -1,14 +1,15 @@
-package com.example.mytime.ui
+package com.example.mytime.audio
 
-import java.io.IOException
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.example.mytime.ui.DiagnosticLogger
+import java.io.IOException
 import kotlin.math.PI
 import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AlarmTonePlayer {
     suspend fun play() = withContext(Dispatchers.IO) {

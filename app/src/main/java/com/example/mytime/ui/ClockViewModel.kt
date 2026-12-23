@@ -5,12 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.media.MediaPlayer
-import android.media.audiofx.LoudnessEnhancer
 import android.os.BatteryManager
 import android.os.SystemClock
 import android.text.format.DateFormat
@@ -21,14 +15,16 @@ import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mytime.R
+import com.example.mytime.alarm.AlarmController
+import com.example.mytime.audio.AudioController
 import com.example.mytime.clock.ClockTicker
 import com.example.mytime.clock.ClockTicker.ClockTickerSideEffects
 import com.example.mytime.settings.PreferenceKeys
 import com.example.mytime.settings.SettingsStore
 import com.example.mytime.settings.applyThemePresetProfile
+import com.example.mytime.system.ParallaxSensor
 import com.example.mytime.weather.LocationRecoveryPolicy
 import com.example.mytime.weather.WeatherRepository
-import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,28 +38,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class ClockViewModel(application: Application) : AndroidViewModel(application), SensorEventListener {
+class ClockViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(ClockState())
     val uiState: StateFlow<ClockState> = _uiState.asStateFlow()
 
-    private var mediaPlayer: MediaPlayer? = null
-    private var loudnessEnhancer: LoudnessEnhancer? = null
-    private val whiteNoisePlayer = WhiteNoisePlayer()
     private var sleepPlaybackJob: Job? = null
     private var playingSleepMode: SleepSoundMode? = null
     private val appContext: Context
         get() = getApplication<Application>().applicationContext
-    private val sensorManager = application.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
-    private val rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    private val audio = AudioController(appContext)
+    private val parallax = ParallaxSensor(appContext, uiState) { offset ->
+        _uiState.update { it.copy(parallaxOffset = offset) }
+    }
+    private val alarms = AlarmController(appContext, _uiState, { showEdgeLight(EdgeLightMode.TIMER_ALERT) }, ::clearEdgeLight)
     private val settings = SettingsStore(appContext)
     private val weather = WeatherRepository(appContext)
     private val ticker = ClockTicker(appContext)
 
-    private var basePitch: Float? = null
-    private var baseRoll: Float? = null
-    private var smoothParallax = Offset.Zero
-    private var lastSensorUpdateTimeMs = 0L
     private var locationJob: Job? = null
     private var diagnosticsJob: Job? = null
     private var locationRetryJob: Job? = null
@@ -73,7 +65,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
     private var edgeLightJob: Job? = null
     private var sleepSoundJob: Job? = null
     private var sleepSoundEndsAtElapsedMs: Long = 0L
-    private var sensorRegistered = false
     private var isAppActive = false
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -94,22 +85,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
     }
 
     private val alertReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) { refreshAlertState() }
-    }
-
-    private fun refreshAlertState() {
-        val now = System.currentTimeMillis()
-        val prefs = SystemAlarmScheduler.preferences(appContext)
-        val daily = prefs.getLong(AlertPlaybackService.untilKey(AlertKind.DAILY), 0) > now
-        val timer = prefs.getLong(AlertPlaybackService.untilKey(AlertKind.TIMER), 0) > now
-        val snooze = ((prefs.getLong("snoozeAt", 0) - now + 999) / 1000).coerceAtLeast(0).toInt()
-        _uiState.update { it.copy(isDailyAlarmRinging = daily, isTimerAlertRinging = timer, dailyAlarmSnoozeRemainingSeconds = snooze) }
-        if (daily || timer) showEdgeLight(EdgeLightMode.TIMER_ALERT) else if (_uiState.value.edgeLightMode == EdgeLightMode.TIMER_ALERT) clearEdgeLight()
-    }
-
-    private fun configureSystemAlarm() {
-        val state = _uiState.value
-        SystemAlarmScheduler.configure(appContext, state.dailyAlarmEnabled, state.dailyAlarmHour, state.dailyAlarmMinute)
+        override fun onReceive(context: Context?, intent: Intent?) { alarms.refreshAlertState() }
     }
 
     init {
@@ -121,7 +97,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         }
         appContext.registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         ContextCompat.registerReceiver(appContext, alertReceiver, IntentFilter(SystemAlarmScheduler.STATE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
-        refreshAlertState()
+        alarms.refreshAlertState()
         observePersistedSettings()
     }
 
@@ -143,7 +119,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
                 _uiState.update { state ->
                     settings.restore(state, preferences, canScheduleAlarms)
                 }
-                configureSystemAlarm()
+                alarms.configureSystemAlarm()
                 val soundState = _uiState.value
                 if (soundState.whiteNoiseEnabled) {
                     if (sleepSoundEndsAtElapsedMs == 0L) {
@@ -168,7 +144,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
             playAudio()
         }
         if (sideEffects.shouldStartTimerAlert) {
-            startTimerAlert()
+            alarms.startTimerAlert()
         }
         if (sideEffects.edgeLightMode != null) {
             showEdgeLight(sideEffects.edgeLightMode, sideEffects.edgeLightDurationMs)
@@ -188,7 +164,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         sleepPlaybackJob = viewModelScope.launch {
             previous?.cancelAndJoin()
             try {
-                whiteNoisePlayer.play(mode)
+                audio.playSleepSound(mode)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -202,16 +178,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         sleepPlaybackJob?.cancel()
         playingSleepMode = null
     }
-
-    private fun stopDailyAlarmSound() { AlertPlaybackService.stop(appContext, AlertKind.DAILY) }
-
-    private fun startTimerAlert() {
-        AlertPlaybackService.ring(appContext, AlertKind.TIMER)
-        showEdgeLight(EdgeLightMode.TIMER_ALERT)
-        _uiState.update { it.copy(isTimerAlertRinging = true, companionMessage = appContext.getString(R.string.timer_alert_now)) }
-    }
-
-    private fun stopTimerAlertSound() { AlertPlaybackService.stop(appContext, AlertKind.TIMER) }
 
     fun isNetworkLocationFallbackAllowed() = weather.provider.isNetworkLocationFallbackAllowed()
 
@@ -269,26 +235,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         weatherJob = null
     }
 
-    fun playAudio() {
-        if (mediaPlayer == null) {
-            mediaPlayer = MediaPlayer.create(appContext, R.raw.audio_file)
-            mediaPlayer?.setVolume(1f, 1f)
-            runCatching {
-                loudnessEnhancer?.release()
-                loudnessEnhancer = LoudnessEnhancer(mediaPlayer!!.audioSessionId).apply {
-                    setTargetGain(1200)
-                    enabled = true
-                }
-            }
-        }
-        mediaPlayer?.apply {
-            if (isPlaying) {
-                seekTo(0)
-            }
-            setVolume(1f, 1f)
-            start()
-        }
-    }
+    fun playAudio() = audio.playAudio()
 
     fun openSettings() = _uiState.update { it.copy(isSettingsVisible = true) }
     fun closeSettings() = _uiState.update { it.copy(isSettingsVisible = false) }
@@ -429,9 +376,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
 
     fun toggleParallax(enabled: Boolean) {
         if (!enabled) {
-            basePitch = null
-            baseRoll = null
-            smoothParallax = Offset.Zero
+            parallax.reset()
         }
         _uiState.update { it.copy(isParallaxEnabled = enabled, parallaxOffset = if (enabled) it.parallaxOffset else Offset.Zero) }
         persistSetting { this[PreferenceKeys.parallax] = enabled }
@@ -487,7 +432,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         if (!enabled) {
             dismissDailyAlarm()
         }
-        configureSystemAlarm()
+        alarms.configureSystemAlarm()
         persistSetting { this[PreferenceKeys.dailyAlarmEnabled] = enabled }
     }
 
@@ -495,7 +440,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         val normalizedHour = hour.floorMod(24)
         if (_uiState.value.dailyAlarmHour == normalizedHour) return
         _uiState.update { it.copy(dailyAlarmHour = normalizedHour) }
-        configureSystemAlarm()
+        alarms.configureSystemAlarm()
         persistSetting { this[PreferenceKeys.dailyAlarmHour] = normalizedHour }
     }
 
@@ -503,34 +448,16 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         val normalizedMinute = minute.floorMod(60)
         if (_uiState.value.dailyAlarmMinute == normalizedMinute) return
         _uiState.update { it.copy(dailyAlarmMinute = normalizedMinute) }
-        configureSystemAlarm()
+        alarms.configureSystemAlarm()
         persistSetting { this[PreferenceKeys.dailyAlarmMinute] = normalizedMinute }
     }
 
-    fun snoozeDailyAlarm() {
-        if (!SystemAlarmScheduler.snooze(appContext)) return
-        stopDailyAlarmSound()
-        clearEdgeLight()
-        _uiState.update {
-            ClockStateReducers.snoozeDailyAlarmState(it, (SystemAlarmScheduler.SNOOZE_MS / 1000).toInt(), appContext.getString(R.string.alarm_snoozed_message))
-        }
-    }
-
-    fun dismissDailyAlarm() {
-        clearDailyAlarmSnooze()
-        stopDailyAlarmSound()
-        clearEdgeLight()
-        _uiState.update {
-            ClockStateReducers.dismissDailyAlarmState(
-                state = it,
-                message = appContext.getString(R.string.alarm_dismissed_message)
-            )
-        }
-    }
+    fun snoozeDailyAlarm() = alarms.snoozeDailyAlarm()
+    fun dismissDailyAlarm() = alarms.dismissDailyAlarm()
 
     fun repeatCountdownTimer() {
         val now = SystemClock.elapsedRealtime()
-        stopTimerAlertSound()
+        alarms.stopTimerAlertSound()
         clearEdgeLight()
         _uiState.update {
             it.copy(
@@ -545,7 +472,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
     }
 
     fun dismissTimerAlert() {
-        stopTimerAlertSound()
+        alarms.stopTimerAlertSound()
         clearEdgeLight()
         _uiState.update {
             it.copy(
@@ -555,7 +482,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         }
     }
 
-    private fun clearDailyAlarmSnooze() { SystemAlarmScheduler.cancel(appContext, true) }
 
     fun setThemePreset(preset: ThemePreset) {
         _uiState.update { state ->
@@ -652,11 +578,11 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         if (isAppActive == active) return
         isAppActive = active
         if (active) {
-            refreshAlertState()
+            alarms.refreshAlertState()
             startClockTicker()
             startDiagnostics()
             startLocationRecovery()
-            registerRotationSensorIfNeeded()
+            parallax.start()
             if (weather.hasLocation) startWeatherRefresh()
         } else {
             stopClockTicker()
@@ -664,26 +590,9 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
             locationRetryJob = null
             diagnosticsJob?.cancel()
             diagnosticsJob = null
-            unregisterRotationSensor()
+            parallax.stop()
             stopWeatherRefresh()
         }
-    }
-
-    private fun registerRotationSensorIfNeeded() {
-        if (sensorRegistered) return
-        rotationSensor?.let {
-            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
-            sensorRegistered = true
-        }
-    }
-
-    private fun unregisterRotationSensor() {
-        if (!sensorRegistered) return
-        sensorManager.unregisterListener(this)
-        sensorRegistered = false
-        basePitch = null
-        baseRoll = null
-        smoothParallax = Offset.Zero
     }
 
     private fun persistSetting(block: MutablePreferences.() -> Unit) {
@@ -692,95 +601,24 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         }
     }
 
-    override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type != Sensor.TYPE_ROTATION_VECTOR || !_uiState.value.isParallaxEnabled) {
-            return
-        }
-
-        val nowMs = SystemClock.elapsedRealtime()
-        // Parallax does not need display-refresh-rate sensor updates.  Throttling this
-        // prevents a continuous full-screen Compose redraw while the phone is resting.
-        if (nowMs - lastSensorUpdateTimeMs < PARALLAX_UPDATE_INTERVAL_MS) {
-            return
-        }
-        lastSensorUpdateTimeMs = nowMs
-
-        val rotationMatrix = FloatArray(9)
-        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-        val orientation = FloatArray(3)
-        SensorManager.getOrientation(rotationMatrix, orientation)
-
-        if (orientation.any { !it.isFinite() }) {
-            return
-        }
-
-        val currentPitch = orientation[1]
-        val currentRoll = orientation[2]
-        if (!currentPitch.isFinite() || !currentRoll.isFinite()) {
-            return
-        }
-        if (basePitch == null || baseRoll == null) {
-            basePitch = currentPitch
-            baseRoll = currentRoll
-        }
-
-        val targetOffset = Offset(
-            x = (currentRoll - (baseRoll ?: currentRoll)) * 45f,
-            y = (currentPitch - (basePitch ?: currentPitch)) * 45f
-        ).sanitize()
-        val smoothing = 0.18f
-        smoothParallax = Offset(
-            x = smoothParallax.x + (targetOffset.x - smoothParallax.x) * smoothing,
-            y = smoothParallax.y + (targetOffset.y - smoothParallax.y) * smoothing
-        ).sanitize()
-
-        if (!smoothParallax.x.isFinite() || !smoothParallax.y.isFinite()) {
-            smoothParallax = Offset.Zero
-            return
-        }
-
-        val current = _uiState.value.parallaxOffset
-        if (abs(smoothParallax.x - current.x) < 0.15f && abs(smoothParallax.y - current.y) < 0.15f) {
-            return
-        }
-        _uiState.update { it.copy(parallaxOffset = smoothParallax.sanitize()) }
-    }
-
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-
-    private companion object {
-        const val PARALLAX_UPDATE_INTERVAL_MS = 100L
-    }
-
     override fun onCleared() {
         edgeLightJob?.cancel()
         sleepSoundJob?.cancel()
         stopClockTicker()
-        unregisterRotationSensor()
+        parallax.stop()
         runCatching { appContext.unregisterReceiver(batteryReceiver) }
         runCatching { appContext.unregisterReceiver(alertReceiver) }
         locationJob?.cancel()
         locationRetryJob?.cancel()
         diagnosticsJob?.cancel()
         stopWeatherRefresh()
-        mediaPlayer?.release()
-        loudnessEnhancer?.release()
+        audio.release()
         stopSleepPlayback()
-        mediaPlayer = null
-        loudnessEnhancer = null
         super.onCleared()
     }
 }
 
 private const val SLEEP_SOUND_DURATION_MS = 60L * 60L * 1000L
 private const val WEATHER_REFRESH_INTERVAL_MS = 30L * 60L * 1000L
-private const val TIMER_ALERT_EDGE_MS = 5_000L
-private const val BREAK_NUDGE_INTERVAL_SEC = 30 * 60
-private const val BREAK_NUDGE_EDGE_MS = 10_000L
-
-private fun Offset.sanitize(): Offset = Offset(
-    x = x.takeIf { it.isFinite() } ?: 0f,
-    y = y.takeIf { it.isFinite() } ?: 0f
-)
 
 private fun Int.floorMod(mod: Int): Int = ((this % mod) + mod) % mod

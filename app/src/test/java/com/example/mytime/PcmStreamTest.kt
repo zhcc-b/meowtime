@@ -1,6 +1,6 @@
 package com.example.mytime
 
-import com.example.mytime.ui.streamPcm
+import com.example.mytime.audio.streamPcm
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.Assert.*

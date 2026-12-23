@@ -1,8 +1,8 @@
 package com.example.mytime
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.example.mytime.ui.AlarmTonePlayer
-import com.example.mytime.ui.WhiteNoisePlayer
+import com.example.mytime.audio.AlarmTonePlayer
+import com.example.mytime.audio.WhiteNoisePlayer
 import com.example.mytime.ui.SleepSoundMode
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
