@@ -10,3 +10,4 @@ The work is provided "as is" without warranty of any kind.
 
 Source: https://github.com/Vuena/free-low-poly-animals-cc0 (GLB/animal_cat.glb)
 meowtime uses the high-detail mesh with adapted headbutt and blink tracks.
+Silver shaded variant: custom silver coat, wider cheeks and body.
