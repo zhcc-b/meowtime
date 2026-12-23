@@ -17,14 +17,14 @@ import android.text.format.DateFormat
 import androidx.compose.ui.geometry.Offset
 import androidx.core.content.ContextCompat
 import androidx.datastore.preferences.core.MutablePreferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.mytime.R
+import com.example.mytime.settings.PreferenceKeys
+import com.example.mytime.settings.SettingsStore
+import com.example.mytime.settings.advanceThemeTick
+import com.example.mytime.settings.applyThemePresetProfile
 import com.example.mytime.weather.LocationRecoveryPolicy
 import com.example.mytime.weather.WeatherRepository
 import java.time.ZonedDateTime
@@ -47,26 +47,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val Context.dataStore by preferencesDataStore(name = "clock_settings")
-
-private object PreferenceKeys {
-    val parallax = booleanPreferencesKey("parallax")
-    val cats = booleanPreferencesKey("cats")
-    val is24Hour = booleanPreferencesKey("is_24_hour")
-    val selectedFont = stringPreferencesKey("selected_font")
-    val particleWeatherMode = stringPreferencesKey("particle_weather_mode")
-    val clockMode = stringPreferencesKey("clock_mode")
-    val pomodoroFocusMinutes = intPreferencesKey("pomodoro_focus_minutes")
-    val pomodoroBreakMinutes = intPreferencesKey("pomodoro_break_minutes")
-    val countdownDurationMinutes = intPreferencesKey("countdown_duration_minutes")
-    val dailyAlarmEnabled = booleanPreferencesKey("daily_alarm_enabled")
-    val dailyAlarmHour = intPreferencesKey("daily_alarm_hour")
-    val dailyAlarmMinute = intPreferencesKey("daily_alarm_minute")
-    val themePreset = stringPreferencesKey("theme_preset")
-    val sleepSoundMode = stringPreferencesKey("sleep_sound_mode")
-    val whiteNoise = booleanPreferencesKey("white_noise")
-}
-
 class ClockViewModel(application: Application) : AndroidViewModel(application), SensorEventListener {
 
     private val _uiState = MutableStateFlow(ClockState())
@@ -81,6 +61,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         get() = getApplication<Application>().applicationContext
     private val sensorManager = application.applicationContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    private val settings = SettingsStore(appContext)
     private val weather = WeatherRepository(appContext)
     private val locale = Locale.getDefault()
     private val dateFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
@@ -165,50 +146,10 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
 
     private fun observePersistedSettings() {
         viewModelScope.launch {
-            appContext.dataStore.data.collect { preferences ->
+            settings.data.collect { preferences ->
                 val canScheduleAlarms = SystemAlarmScheduler.canSchedule(appContext)
                 _uiState.update { state ->
-                    val selectedFontName = preferences[PreferenceKeys.selectedFont]
-                    val selectedFont = AvailableClockFonts.find { it.name == selectedFontName } ?: state.selectedFont
-                    val weatherMode = preferences[PreferenceKeys.particleWeatherMode] ?: "AUTO"
-                    val manualWeather = runCatching { ParticleWeather.valueOf(weatherMode) }.getOrNull()
-                    val mode = runCatching { ClockMode.valueOf(preferences[PreferenceKeys.clockMode] ?: ClockMode.CLOCK.name) }
-                        .getOrDefault(ClockMode.CLOCK)
-                    val preset = runCatching { ThemePreset.valueOf(preferences[PreferenceKeys.themePreset] ?: ThemePreset.AUTO.name) }
-                        .getOrDefault(ThemePreset.AUTO)
-                    val persistedPomodoroFocus = preferences[PreferenceKeys.pomodoroFocusMinutes] ?: state.pomodoroFocusMinutes
-                    val persistedPomodoroBreak = preferences[PreferenceKeys.pomodoroBreakMinutes] ?: state.pomodoroBreakMinutes
-                    val persistedCountdown = preferences[PreferenceKeys.countdownDurationMinutes] ?: state.countdownDurationMinutes
-                    val sleepMode = runCatching { SleepSoundMode.valueOf(preferences[PreferenceKeys.sleepSoundMode] ?: SleepSoundMode.RAIN.name) }
-                        .getOrDefault(SleepSoundMode.RAIN)
-                    state.copy(
-                        isParallaxEnabled = preferences[PreferenceKeys.parallax] ?: state.isParallaxEnabled,
-                        isParticleWeatherAuto = manualWeather == null,
-                        particleWeather = manualWeather ?: state.particleWeather,
-                        isCatSystemEnabled = preferences[PreferenceKeys.cats] ?: state.isCatSystemEnabled,
-                        is24HourFormat = preferences[PreferenceKeys.is24Hour] ?: state.is24HourFormat,
-                        selectedFont = selectedFont,
-                        clockMode = mode,
-                        pomodoroFocusMinutes = persistedPomodoroFocus,
-                        pomodoroBreakMinutes = persistedPomodoroBreak,
-                        pomodoroRemainingSeconds = if (!state.timerRunning && state.clockMode == ClockMode.POMODORO && persistedPomodoroFocus != state.pomodoroFocusMinutes) {
-                            persistedPomodoroFocus * 60
-                        } else {
-                            state.pomodoroRemainingSeconds
-                        },
-                        countdownDurationMinutes = persistedCountdown,
-                        countdownRemainingSeconds = if (!state.timerRunning && state.clockMode == ClockMode.COUNTDOWN && persistedCountdown != state.countdownDurationMinutes) {
-                            persistedCountdown * 60
-                        } else {
-                            state.countdownRemainingSeconds
-                        },
-                        dailyAlarmEnabled = (preferences[PreferenceKeys.dailyAlarmEnabled] ?: state.dailyAlarmEnabled) && canScheduleAlarms,
-                        dailyAlarmHour = preferences[PreferenceKeys.dailyAlarmHour] ?: state.dailyAlarmHour,
-                        dailyAlarmMinute = preferences[PreferenceKeys.dailyAlarmMinute] ?: state.dailyAlarmMinute,
-                        selectedThemePreset = preset,
-                        sleepSoundMode = sleepMode,
-                        whiteNoiseEnabled = preferences[PreferenceKeys.whiteNoise] ?: state.whiteNoiseEnabled
-                    )
+                    settings.restore(state, preferences, canScheduleAlarms)
                 }
                 configureSystemAlarm()
                 val soundState = _uiState.value
@@ -405,18 +346,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
         return activeWeather
     }
 
-    private fun advanceThemeTick(state: ClockState, resolvedPreset: ThemePreset, nextFont: ClockFont): ClockState {
-        if (state.activeThemePreset == resolvedPreset) return state
-        // In AUTO mode the preset switches automatically on a schedule;
-        // take the opportunity to also randomly pick a fresh font.
-        val isAutoMode = state.selectedThemePreset == ThemePreset.AUTO
-        return applyThemePresetProfile(
-            state = state.copy(activeThemePreset = resolvedPreset),
-            preset = resolvedPreset,
-            randomizeFont = false
-        ).let { if (isAutoMode) it.copy(selectedFont = nextFont) else it }
-    }
-
     private fun advanceModeTick(state: ClockState, nowElapsedMs: Long): ModeTickResult {
         return modeTickResult(ClockStateReducers.advanceElapsedMode(state, nowElapsedMs))
     }
@@ -492,28 +421,6 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
             ClockStateReducers.ModeMessage.BREAK_NUDGE -> appContext.getString(R.string.companion_break_nudge)
             null -> null
         }
-    }
-
-    private fun applyThemePresetProfile(
-        state: ClockState,
-        preset: ThemePreset,
-        randomizeFont: Boolean = false
-    ): ClockState {
-        val profile = preset.profile()
-        val presetFont = if (randomizeFont) {
-            AvailableClockFonts.random()
-        } else {
-            AvailableClockFonts.find { it.name == profile.fontName } ?: state.selectedFont
-        }
-        return state.copy(
-            selectedFont = presetFont,
-            // Theme changes must retain an explicitly selected weather effect.
-            particleWeather = state.particleWeather,
-            isParticleWeatherAuto = state.isParticleWeatherAuto,
-            isCatSystemEnabled = profile.catsEnabled,
-            isSoundButtonVisible = profile.soundButtonVisible,
-            activeThemePreset = preset
-        )
     }
 
     private fun startSleepPlayback(mode: SleepSoundMode) {
@@ -1024,9 +931,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application), 
 
     private fun persistSetting(block: MutablePreferences.() -> Unit) {
         viewModelScope.launch {
-            appContext.dataStore.edit { preferences ->
-                block(preferences)
-            }
+            settings.edit(block)
         }
     }
 
