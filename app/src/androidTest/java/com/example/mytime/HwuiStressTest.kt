@@ -60,12 +60,10 @@ class HwuiStressTest {
         }
     }
 
-    @Test fun measureClockCounterWithSelectedWeatherBackend() {
+    @Test fun measureClockCounterWithAtmosphere() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = instrumentation.targetContext
-        val isolated = InstrumentationRegistry.getArguments().getString("isolatedWeather") == "true"
         val intent = android.content.Intent(application, MainActivity::class.java)
-            .putExtra("prototype_isolated_weather", isolated)
             .putExtra("prototype_legacy_hwui", false)
         instrumentation.uiAutomation.executeShellCommand("am start -W -n com.example.mytime/.MainActivity --ez prototype_legacy_hwui false")
             .use { android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes() }
@@ -76,7 +74,7 @@ class HwuiStressTest {
             Thread.sleep(20000)
             val after = checkNotNull(HwuiCounterProbe.read())
             val elapsed = android.os.SystemClock.elapsedRealtime() - start
-            val result = "isolated=" + isolated + "; before=" + before + "; after=" + after +
+            val result = "before=" + before + "; after=" + after +
                 "; elapsedMs=" + elapsed + "; opsPerSecond=" + ((after - before) * 1000.0 / elapsed)
             DiagnosticLogger.log("BACKEND_COUNTER", result)
             android.util.Log.i("MeowBackendCounter", result)

@@ -71,7 +71,6 @@ fun FlipClockScreen(
     onSetThemePreset: (ThemePreset) -> Unit,
     onSelectSleepSound: (SleepSoundMode) -> Unit,
     onToggleWhiteNoise: (Boolean) -> Unit,
-    isolatedWeather: Boolean = false
 ) {
     var timeRect by remember { mutableStateOf(RectF()) }
     var overlayInfo by remember { mutableStateOf<OverlayInfo?>(null) }
@@ -128,7 +127,11 @@ fun FlipClockScreen(
                 if (state.isSettingsVisible) 0.22f else if (state.useNightWeatherBackdrop) 0.55f else 1f
             )
         ) {
-            SeamlessParticleLayer(state.particleWeather, state.useNightWeatherBackdrop, isolatedWeather)
+            SeamlessParticleLayer(
+                state.particleWeather, state.useNightWeatherBackdrop,
+                state.currentHour24 + (state.minute.toIntOrNull() ?: 0) / 60f,
+                !state.isParticleWeatherAuto
+            )
         }
 
         FilamentCatOverlay(

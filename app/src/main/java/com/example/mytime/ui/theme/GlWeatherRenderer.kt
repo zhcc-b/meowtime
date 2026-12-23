@@ -11,10 +11,11 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** EGL producer for a transparent TextureView. All calls are confined to the UI thread. */
-internal class GlWeatherRenderer(val target: SurfaceTexture) : AutoCloseable {
+internal class GlWeatherRenderer(val target: SurfaceTexture, source: String) : AutoCloseable {
     private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private var context = EGL14.EGL_NO_CONTEXT
     private var surface = EGL14.EGL_NO_SURFACE
+    private lateinit var sky: AtmosphereSky
     private var program = 0
     private var viewportLocation = -1
     private val emitCapsule = ::addCapsule
@@ -43,16 +44,8 @@ internal class GlWeatherRenderer(val target: SurfaceTexture) : AutoCloseable {
             surface = EGL14.eglCreateWindowSurface(display, config, target, intArrayOf(EGL14.EGL_NONE), 0)
             check(surface != EGL14.EGL_NO_SURFACE)
             bound {
-                program = GL.glCreateProgram()
-                GL.glAttachShader(program, compile(GL.GL_VERTEX_SHADER, VERTEX))
-                GL.glAttachShader(program, compile(GL.GL_FRAGMENT_SHADER, FRAGMENT))
-                GL.glBindAttribLocation(program, 0, "position")
-                GL.glBindAttribLocation(program, 1, "geometry")
-                GL.glBindAttribLocation(program, 2, "ink")
-                GL.glLinkProgram(program)
-                val status = IntArray(1)
-                GL.glGetProgramiv(program, GL.GL_LINK_STATUS, status, 0)
-                check(status[0] == GL.GL_TRUE) { GL.glGetProgramInfoLog(program) }
+                sky = AtmosphereSky(source, ::link)
+                program = link(VERTEX, FRAGMENT)
                 viewportLocation = GL.glGetUniformLocation(program, "viewport")
                 GL.glEnable(GL.GL_BLEND)
                 GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA)
@@ -63,15 +56,16 @@ internal class GlWeatherRenderer(val target: SurfaceTexture) : AutoCloseable {
         }
     }
 
-    fun draw(width: Int, height: Int, emit: (Size, (Offset, Offset, Float, Color) -> Unit) -> Unit) {
+    fun draw(
+        width: Int, height: Int, seconds: Float, conditions: SkyConditions, elevation: Float, night: Boolean,
+        emit: (Size, (Offset, Offset, Float, Color) -> Unit) -> Unit
+    ) {
         if (width <= 0 || height <= 0) return
         vertices.clear()
         emit(Size(width.toFloat(), height.toFloat()), emitCapsule)
         val count = vertices.position() / 10
         bound {
-            GL.glViewport(0, 0, width, height)
-            GL.glClearColor(0f, 0f, 0f, 0f)
-            GL.glClear(GL.GL_COLOR_BUFFER_BIT)
+            sky.draw(width, height, seconds, conditions, elevation, night)
             GL.glUseProgram(program)
             GL.glUniform2f(viewportLocation, width.toFloat(), height.toFloat())
             attribute(0, 2, 0)
@@ -123,6 +117,24 @@ internal class GlWeatherRenderer(val target: SurfaceTexture) : AutoCloseable {
         if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
         if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
         EGL14.eglTerminate(display)
+    }
+
+    private fun link(vertex: String, fragment: String): Int {
+        val id = GL.glCreateProgram()
+        val vs = compile(GL.GL_VERTEX_SHADER, vertex)
+        val fs = compile(GL.GL_FRAGMENT_SHADER, fragment)
+        GL.glAttachShader(id, vs)
+        GL.glAttachShader(id, fs)
+        GL.glBindAttribLocation(id, 0, "position")
+        GL.glBindAttribLocation(id, 1, "geometry")
+        GL.glBindAttribLocation(id, 2, "ink")
+        GL.glLinkProgram(id)
+        GL.glDeleteShader(vs)
+        GL.glDeleteShader(fs)
+        val status = IntArray(1)
+        GL.glGetProgramiv(id, GL.GL_LINK_STATUS, status, 0)
+        check(status[0] == GL.GL_TRUE) { GL.glGetProgramInfoLog(id) }
+        return id
     }
 
     private fun compile(type: Int, source: String): Int {
