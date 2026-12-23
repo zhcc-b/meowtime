@@ -18,9 +18,9 @@ import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.ThemePreset
 import java.util.Calendar
 
-internal class CatOverlayView(context: Context) : FrameLayout(context) {
+internal class CatOverlayView(context: Context, attention: CatAttention) : FrameLayout(context) {
     private val textureView = AccessibleTextureView(context)
-    private val renderer = CatRenderer(context)
+    private val renderer = CatRenderer(context, attention)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var isAttached = false
     private var isEnabledCats = true

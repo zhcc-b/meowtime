@@ -37,7 +37,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /** Filament engine and window operations are owned by the Android main thread. */
-internal class CatRenderer(private val context: Context) {
+internal class CatRenderer(private val context: Context, private val attention: CatAttention) {
     private val lock = Any()
     // Keep the idle scene cheap on older phones; active cat actions render at ~23fps.
     val targetFrameIntervalNs = AtomicLong(100_000_000L)
@@ -250,7 +250,7 @@ internal class CatRenderer(private val context: Context) {
         lightEntity = EntityManager.get().create().also { light ->
             LightManager.Builder(LightManager.Type.DIRECTIONAL)
                 .color(1.0f, 0.98f, 0.95f)
-                .intensity(87_000f)
+                .intensity(57_000f)
                 .direction(-0.22f, -0.65f, -1f)
                 .castShadows(false)
                 .build(eng, light)
@@ -389,7 +389,7 @@ internal class CatRenderer(private val context: Context) {
 
         definitions.forEachIndexed { index, (fileName, name, tint) ->
             val asset = loadGlbAsset("models/$fileName", loader, resLoader) ?: return@forEachIndexed
-            val animator = asset.instance?.animator
+            val animator = requireNotNull(asset.instance?.animator)
             val clips = resolveClips(animator)
             tintAssetMaterials(asset, tint)
             scn.addEntities(asset.entities)
@@ -475,17 +475,18 @@ internal class CatRenderer(private val context: Context) {
             1f
         )
         runCatching { material.setParameter("baseColorFactor", blended[0], blended[1], blended[2], blended[3]) }
-        runCatching { material.setParameter("emissiveFactor", 0.025f, 0.022f, 0.020f) }
+        runCatching { material.setParameter("emissiveFactor", 0.61f, 0.64f, 0.69f) }
         runCatching { material.setParameter("metallicFactor", 0f) }
         runCatching { material.setParameter("roughnessFactor", 0.92f) }
     }
 
-    private fun resolveClips(animator: Animator?): ClipSet {
-        val rig = requireNotNull(animator)
+    private fun resolveClips(rig: Animator): ClipSet {
         val clips = (0 until rig.animationCount).associateBy { rig.getAnimationName(it) }
         return ClipSet(
             idle = clips.getValue("idle"),
             walking = clips.getValue("walk"),
+            run = clips.getValue("run"),
+            activities = CatActivity.entries.associateWith { clips.getValue(it.track) },
             react = clips.getValue("headbutt"),
             look = clips.getValue("idle_alt"),
             sleep = clips.getValue("sleep"),
@@ -534,8 +535,9 @@ internal class CatRenderer(private val context: Context) {
                 when (cat.state) {
                     CatState.DOZING                              -> startStretching(cat)  // Must stretch before walking
                     CatState.GROOMING, CatState.STRETCHING,
-                    CatState.WALKING, CatState.PAUSED_WALK       -> Unit                 // Ignore; already active
-                    else                                         -> startWalking(cat)
+                    CatState.WALKING, CatState.PAUSED_WALK, CatState.PLAYING -> Unit                 // Ignore; already active
+                    CatState.IDLE -> playOrWalk(cat)
+                    CatState.REACTING -> Unit
                 }
             }
 
@@ -543,6 +545,12 @@ internal class CatRenderer(private val context: Context) {
             cat.animTimeSec += dt
 
             when (cat.state) {
+                CatState.PLAYING -> {
+                    val clip = cat.clips.activities.getValue(cat.activity)
+                    val length = cat.animator.getAnimationDuration(clip)
+                    val cycles = if (cat.activity == CatActivity.FLOP || cat.activity == CatActivity.SIT) 2 else 1
+                    if (cat.stateElapsedSec >= length * cycles) startWalking(cat)
+                }
                 CatState.IDLE        -> updateIdleState(cat, dt, behavior)
                 CatState.DOZING      -> updateDozingState(cat, dt)
                 CatState.GROOMING    -> updateGroomingState(cat, dt)
@@ -561,7 +569,10 @@ internal class CatRenderer(private val context: Context) {
         }
 
         // Adaptive framerate: ~23fps active, ~6fps light idle, 4fps deep idle/doze.
-        val anyActive = cats.any { it.state == CatState.WALKING || it.state == CatState.REACTING }
+        val anyActive = attention.active || cats.any {
+            it.state == CatState.WALKING || it.state == CatState.REACTING ||
+                it.state == CatState.PLAYING || (it.state == CatState.IDLE && it.blinkDurationSec > 0f)
+        }
         val allDeepIdle = cats.isNotEmpty() && cats.all {
             (it.state == CatState.IDLE && it.idleDurationSec > 8f) ||
             it.state == CatState.DOZING ||
@@ -623,6 +634,7 @@ internal class CatRenderer(private val context: Context) {
         cat.stretchingDurationSec += dt
         if (cat.stretchingDurationSec >= cat.stretchingTargetSec) {
             transitionToIdle(cat)
+            cat.walkAfterPlay = true
             cat.pendingWalk = true   // A good stretch always leads to a walk
         }
     }
@@ -706,11 +718,12 @@ internal class CatRenderer(private val context: Context) {
 
     private fun generateWalkTarget(timeRect: RectF, current: PointF, laneY: Float): PointF {
         if (heightPx > widthPx) {
-            val x = Random.nextFloat() * (widthPx * 0.82f - widthPx * 0.18f) + widthPx * 0.18f
+            val x = Random.nextFloat() * (widthPx * 0.82f - widthPx * 0.30f) + widthPx * 0.30f
             val y = laneY.coerceIn(heightPx * 0.88f, heightPx * 0.96f)
             return PointF(x, y)
         }
-        val targetXRange = (widthPx * 0.06f)..(widthPx * 0.94f)
+        // Leave the audio button and weather card clear at either end of the lane.
+        val targetXRange = (widthPx * 0.19f)..(widthPx * 0.73f)
         val fixedY = laneY.coerceIn(heightPx * 0.94f, heightPx * 0.99f)
 
         if (timeRect.width() <= 0f || timeRect.height() <= 0f) {
@@ -793,13 +806,14 @@ internal class CatRenderer(private val context: Context) {
     }
 
     private fun applyAnimation(cat: CatActor) {
-        val animator = cat.animator ?: return
+        val animator = cat.animator
         if (animator.animationCount <= 0) return
         // Headbutt and blink only key the spine/head and eyelids respectively.
         // Apply a complete pose first so unkeyed limbs never freeze mid-stride.
         val clip = when (cat.state) {
             CatState.DOZING -> cat.clips.sleep
-            CatState.WALKING -> cat.clips.walking
+            CatState.PLAYING -> cat.clips.activities.getValue(cat.activity)
+            CatState.WALKING -> if (cat.running) cat.clips.run else cat.clips.walking
             CatState.PAUSED_WALK -> cat.clips.look
             CatState.REACTING -> if (cat.reactingLookAtClock) cat.clips.look else cat.clips.react
             CatState.GROOMING, CatState.STRETCHING -> cat.clips.react
@@ -807,6 +821,11 @@ internal class CatRenderer(private val context: Context) {
         }
         val duration = animator.getAnimationDuration(clip).coerceAtLeast(0.1f)
         val time = when (cat.state) {
+            CatState.PLAYING -> when (cat.activity) {
+                CatActivity.FLOP -> duration - kotlin.math.abs(duration - cat.stateElapsedSec)
+                CatActivity.SIT -> cat.stateElapsedSec % duration
+                else -> cat.stateElapsedSec.coerceAtMost(duration)
+            }
             CatState.REACTING -> easeInOut((cat.stateElapsedSec / duration).coerceIn(0f, 1f)) * duration
             CatState.STRETCHING -> (cat.stretchingDurationSec / cat.stretchingTargetSec.coerceAtLeast(0.1f))
                 .coerceIn(0f, 1f) * duration
@@ -819,6 +838,9 @@ internal class CatRenderer(private val context: Context) {
         if (cat.state == CatState.IDLE && cat.blinkDurationSec > 0f) {
             val progress = (cat.blinkElapsedSec / cat.blinkDurationSec).coerceIn(0f, 1f)
             animator.applyAnimation(cat.clips.blink, progress * animator.getAnimationDuration(cat.clips.blink))
+        }
+        engine?.transformManager?.let {
+            cat.expression.apply(it, cat, attention, forbiddenRect, widthPx, heightPx)
         }
         animator.updateBoneMatrices()
     }
@@ -858,12 +880,31 @@ internal class CatRenderer(private val context: Context) {
         cat.dozingDurationSec = 0f
     }
 
+    private fun playOrWalk(cat: CatActor) {
+        val pool = personality.activities()
+        if (cat.walkAfterPlay || Random.nextFloat() >= personality.playChance()) {
+            cat.walkAfterPlay = false
+            return startWalking(cat)
+        }
+        val next = pool[cat.activityIndex % pool.size]
+        // Keep airborne poses away from the outer edges.
+        if (next == CatActivity.JUMP && cat.positionPx.x !in widthPx * 0.18f..widthPx * 0.83f) {
+            return startWalking(cat)
+        }
+        cat.activityIndex++
+        cat.activity = next
+        cat.state = CatState.PLAYING
+        cat.stateElapsedSec = 0f
+        cat.walkAfterPlay = personality != CatPersonality.ENERGETIC
+    }
+
     private fun startWalking(cat: CatActor) {
         val target = generateWalkTarget(forbiddenRect, cat.positionPx, cat.laneYPx)
         val dx = target.x - cat.positionPx.x
         val dy = target.y - cat.positionPx.y
         val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
-        val speed = behaviorProfile().walkSpeedPxPerSec.coerceAtLeast(1f)
+        cat.running = personality.shouldRun(dist / widthPx)
+        val speed = behaviorProfile().walkSpeedPxPerSec.coerceAtLeast(1f) * if (cat.running) 2.2f else 1f
 
         cat.previousState = cat.state
         cat.state = CatState.WALKING
@@ -943,7 +984,7 @@ internal class CatRenderer(private val context: Context) {
         val x = if (heightPx > widthPx) {
             widthPx * 0.5f
         } else if (index == 0) {
-            widthPx * 0.08f
+            widthPx * 0.20f
         } else {
             widthPx * 0.78f
         }

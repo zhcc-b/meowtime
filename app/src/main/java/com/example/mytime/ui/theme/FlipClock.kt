@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -79,6 +80,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.roundToInt
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun FlipClockScreen(
     state: ClockState,
@@ -125,7 +127,11 @@ fun FlipClockScreen(
     // not of the current clock hour. AUTO selects this theme at night by itself.
     val isNightTheme = state.activeThemePreset == ThemePreset.NIGHT
 
-    GlassScene(night = isNightTheme) {
+    val attention = remember { CatAttention() }
+    val observeCat = if (state.isCatSystemEnabled && !state.isSettingsVisible) {
+        Modifier.motionEventSpy(attention::observe)
+    } else Modifier
+    GlassScene(night = isNightTheme, modifier = observeCat) {
         // 1. 背景层
         val backgroundModifier = Modifier
             .fillMaxSize()
@@ -165,6 +171,7 @@ fun FlipClockScreen(
         }
 
         FilamentCatOverlay(
+            attention = attention,
             enabled = state.isCatSystemEnabled,
             weather = state.particleWeather,
             theme = state.activeThemePreset,

@@ -8,7 +8,8 @@ import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.ThemePreset
 
 @Composable
-fun FilamentCatOverlay(
+internal fun FilamentCatOverlay(
+    attention: CatAttention,
     enabled: Boolean,
     weather: ParticleWeather,
     theme: ThemePreset,
@@ -18,7 +19,7 @@ fun FilamentCatOverlay(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            CatOverlayView(context).apply {
+            CatOverlayView(context, attention).apply {
                 setCatsEnabled(enabled)
                 setWeather(weather)
                 setTheme(theme)

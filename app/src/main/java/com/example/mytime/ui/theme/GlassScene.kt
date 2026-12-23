@@ -58,9 +58,9 @@ private val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null
 
 /** Two small immutable images, recreated only when the viewport or night palette changes. */
 @Composable
-internal fun GlassScene(night: Boolean, content: @Composable BoxScope.() -> Unit) {
+internal fun GlassScene(night: Boolean, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val density = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier.fillMaxSize()) {
         val viewport = with(density) { IntSize(maxWidth.roundToPx(), maxHeight.roundToPx()) }
         val backdrop = remember(viewport, night) { createBackdrop(viewport, night) }
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {

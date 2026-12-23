@@ -8,7 +8,7 @@ import kotlin.random.Random
 // Personality driven by theme preset — controls idle/groom/doze probabilities and mid-walk pause chance.
 internal enum class CatPersonality { CALM, ENERGETIC, NOCTURNAL, FOCUSED }
 
-internal enum class CatState { IDLE, DOZING, GROOMING, STRETCHING, WALKING, PAUSED_WALK, REACTING }
+internal enum class CatState { IDLE, DOZING, GROOMING, STRETCHING, WALKING, PAUSED_WALK, REACTING, PLAYING }
 
 internal data class CatBehaviorProfile(
     val walkDelayMinMs: Long,
@@ -26,6 +26,8 @@ internal data class CatBehaviorProfile(
 internal data class ClipSet(
     val idle: Int,
     val walking: Int,
+    val run: Int,
+    val activities: Map<CatActivity, Int>,
     val react: Int,
     val look: Int,
     val sleep: Int,
@@ -35,7 +37,8 @@ internal data class ClipSet(
 internal data class CatActor(
     val name: String,
     val asset: FilamentAsset,
-    val animator: Animator?,
+    val expression: CatExpression = CatExpression(asset),
+    val animator: Animator,
     val clips: ClipSet,
     val tint: FloatArray,
     val carrierEntity: Int,
@@ -48,6 +51,10 @@ internal data class CatActor(
     val modelScale: Float,
     val modelYawOffsetDeg: Float,
     var state: CatState = CatState.IDLE,
+    var activity: CatActivity = CatActivity.SIT,
+    var activityIndex: Int = 0,
+    var walkAfterPlay: Boolean = false,
+    var running: Boolean = false,
     var previousState: CatState = CatState.IDLE,
     var stateElapsedSec: Float = 0f,
     var animTimeSec: Float = 0f,
