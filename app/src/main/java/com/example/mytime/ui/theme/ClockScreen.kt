@@ -142,19 +142,15 @@ fun FlipClockScreen(
                 .alpha(if (state.isSettingsVisible) 0.18f else 1f)
         )
 
-        val mainDisplayTransform = Modifier
-            .graphicsLayer {
-                rotationX = (-state.parallaxOffset.y * 0.35f).coerceIn(-15f, 15f)
-                rotationY = (state.parallaxOffset.x * 0.35f).coerceIn(-15f, 15f)
-                cameraDistance = 15f * density
-            }
-            .offset {
-                // 只对时间主体做位移，避免触控控件命中错位
-                IntOffset(
-                    (state.parallaxOffset.x * 1.2f + state.burnInOffset.x).roundToInt(),
-                    (state.parallaxOffset.y * 1.2f + state.burnInOffset.y).roundToInt()
-                )
-            }
+        // Keep the clock inside the smaller of the screen inset and the gap to adjacent controls.
+        val mainDisplayTransform = Modifier.graphicsLayer {
+            val room = minOf(UiMetrics.ScreenInset, UiMetrics.Gap).toPx()
+            rotationX = (-safeParallax.y * 0.35f).coerceIn(-8f, 8f)
+            rotationY = (safeParallax.x * 0.35f).coerceIn(-8f, 8f)
+            cameraDistance = maxOf(15f * density, size.maxDimension * 12f)
+            translationX = clockShift(safeParallax.x, state.burnInOffset.x, room)
+            translationY = clockShift(safeParallax.y, state.burnInOffset.y, room)
+        }
 
         ClockContent(
             state = state,
@@ -326,3 +322,8 @@ internal fun Modifier.reportBounds(onBoundsChanged: (RectF) -> Unit): Modifier {
 }
 
 internal fun Int.floorMod(mod: Int): Int = ((this % mod) + mod) % mod
+
+internal fun clockShift(tilt: Float, burnIn: Float, room: Float): Float {
+    val limit = room * 0.65f
+    return (tilt * 1.2f + burnIn).coerceIn(-limit, limit)
+}

@@ -77,7 +77,7 @@ internal class ParallaxSensor(
         }
 
         val targetOffset = Offset(
-            x = (currentRoll - (baseRoll ?: currentRoll)) * 45f,
+            x = shortestRoll(currentRoll, baseRoll ?: currentRoll) * 45f,
             y = (currentPitch - (basePitch ?: currentPitch)) * 45f
         ).sanitize()
         val smoothing = 0.18f
@@ -110,3 +110,13 @@ private fun Offset.sanitize(): Offset = Offset(
     x = x.takeIf { it.isFinite() } ?: 0f,
     y = y.takeIf { it.isFinite() } ?: 0f
 )
+
+internal fun shortestRoll(current: Float, baseline: Float): Float {
+    val delta = current - baseline
+    val pi = Math.PI.toFloat()
+    return when {
+        delta > pi -> delta - 2f * pi
+        delta < -pi -> delta + 2f * pi
+        else -> delta
+    }
+}
