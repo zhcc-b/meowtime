@@ -16,6 +16,8 @@ internal class GlWeatherRenderer(val target: SurfaceTexture) : AutoCloseable {
     private var context = EGL14.EGL_NO_CONTEXT
     private var surface = EGL14.EGL_NO_SURFACE
     private var program = 0
+    private var viewportLocation = -1
+    private val emitCapsule = ::addCapsule
     private var initialized = false
     private val vertices = ByteBuffer.allocateDirect(6 * 10 * 4 * 4096)
         .order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -51,6 +53,7 @@ internal class GlWeatherRenderer(val target: SurfaceTexture) : AutoCloseable {
                 val status = IntArray(1)
                 GL.glGetProgramiv(program, GL.GL_LINK_STATUS, status, 0)
                 check(status[0] == GL.GL_TRUE) { GL.glGetProgramInfoLog(program) }
+                viewportLocation = GL.glGetUniformLocation(program, "viewport")
                 GL.glEnable(GL.GL_BLEND)
                 GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA)
             }
@@ -63,14 +66,14 @@ internal class GlWeatherRenderer(val target: SurfaceTexture) : AutoCloseable {
     fun draw(width: Int, height: Int, emit: (Size, (Offset, Offset, Float, Color) -> Unit) -> Unit) {
         if (width <= 0 || height <= 0) return
         vertices.clear()
-        emit(Size(width.toFloat(), height.toFloat()), ::addCapsule)
+        emit(Size(width.toFloat(), height.toFloat()), emitCapsule)
         val count = vertices.position() / 10
         bound {
             GL.glViewport(0, 0, width, height)
             GL.glClearColor(0f, 0f, 0f, 0f)
             GL.glClear(GL.GL_COLOR_BUFFER_BIT)
             GL.glUseProgram(program)
-            GL.glUniform2f(GL.glGetUniformLocation(program, "viewport"), width.toFloat(), height.toFloat())
+            GL.glUniform2f(viewportLocation, width.toFloat(), height.toFloat())
             attribute(0, 2, 0)
             attribute(1, 4, 2)
             attribute(2, 4, 6)
