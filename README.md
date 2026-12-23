@@ -68,6 +68,20 @@ They are bundled under `app/src/main/res/font/` for consistent rendering on devi
 - Core library desugaring for Java time compatibility on API 24+
 - Local audio, font, and model assets
 
+## Where to change a feature
+
+Paths below start at `app/src/main/java/com/example/mytime`. The app uses one Gradle module.
+`ui/ClockViewModel.kt` owns screen jobs and coordinates updates to `ui/ClockState.kt`.
+
+| Feature | Start here |
+| --- | --- |
+| Clock and timers | `clock/ClockTicker.kt` schedules updates. `clock/TimerEngine.kt` handles elapsed time, mode changes and duration edits. |
+| Weather | `weather/LocationProvider.kt` resolves location, `weather/WeatherClient.kt` reads forecasts and `weather/WeatherRepository.kt` applies cached and fresh results. |
+| Preferences | `settings/SettingsStore.kt` defines keys and restores settings. `settings/ThemeRules.kt` applies theme rules. |
+| Cat | `cat/CatBehavior.kt` chooses actions. `cat/CatAnimator.kt`, `cat/CatModel.kt` and `cat/CatRenderer.kt` handle animation, assets and rendering. `cat/CatOverlay.kt` connects them to Compose. |
+| Alerts and sensors | `alarm/AlarmController.kt` coordinates alarms. See `ui/SystemAlarmScheduler.kt` for Android scheduling, `audio/AudioController.kt` for playback and `system/ParallaxSensor.kt` for motion. |
+| Screen | Start at `ui/theme/ClockScreen.kt`. In the same folder, see `ClockLayout.kt` for orientation, `ClockHeader.kt` for weather, `FlipDigits.kt` for digits, `TimerControls.kt` for controls and `AlarmDialogs.kt` for alerts. |
+
 ## Build & Test
 
 ```bash
