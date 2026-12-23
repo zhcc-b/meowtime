@@ -22,6 +22,8 @@ internal class ParallaxSensor(
     private var baseRoll: Float? = null
     private var smoothParallax = Offset.Zero
     private var lastSensorUpdateTimeMs = 0L
+    private val rotationMatrix = FloatArray(9)
+    private val orientation = FloatArray(3)
     private var sensorRegistered = false
     fun start() {
         if (sensorRegistered) return
@@ -57,9 +59,7 @@ internal class ParallaxSensor(
         }
         lastSensorUpdateTimeMs = nowMs
 
-        val rotationMatrix = FloatArray(9)
         SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-        val orientation = FloatArray(3)
         SensorManager.getOrientation(rotationMatrix, orientation)
 
         if (orientation.any { !it.isFinite() }) {

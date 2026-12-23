@@ -8,9 +8,6 @@
     <string name="settings_particle_weather_auto_live">Auto · Live</string>
     <string name="settings_cats">Realtime Cats</string>
     <string name="settings_24_hour">24-Hour Format</string>
-    <string name="settings_white_noise">Sleep Sound</string>
-    <string name="settings_sleep_sound">Sleep Sound</string>
-    <string name="settings_sleep_sound_with_timer">Sleep Sound · %1$s</string>
     <string name="settings_sleep_sound_type">Ambient Sound</string>
     <string name="settings_sleep_sound_remaining">Off in %1$s</string>
     <string name="settings_sleep_sound_hint">Choose a sleep sound and tap the switch to start.</string>
@@ -44,9 +41,6 @@
     <string name="mode_start">Start</string>
     <string name="mode_pause">Pause</string>
     <string name="mode_reset">Reset</string>
-    <string name="mode_focus_minutes">Focus %1$d min</string>
-    <string name="mode_break_minutes">Break %1$d min</string>
-    <string name="mode_countdown_minutes">Countdown %1$d min</string>
     <string name="mode_focus_duration">Focus minutes</string>
     <string name="mode_break_duration">Break minutes</string>
     <string name="mode_countdown_duration">Countdown minutes</string>
@@ -64,7 +58,6 @@
     <string name="companion_stopwatch_ready">Stopwatch is reset and ready.</string>
     <string name="companion_timer_started">Timer started. Cat is on duty.</string>
     <string name="companion_timer_paused">Timer paused. Cat is waiting.</string>
-    <string name="reminder_alarm_now">Alarm time.</string>
     <string name="alarm_enabled_hint">Alarm on</string>
     <string name="alarm_snooze_hint">Snoozing</string>
     <string name="alarm_next_in">in %1$s</string>

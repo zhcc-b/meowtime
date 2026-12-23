@@ -266,7 +266,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleModeRunning() {
         val now = SystemClock.elapsedRealtime()
         val tick = _uiState.updateAndGetEffect { previous ->
-            val result = ticker.advanceModeTick(previous, now)
+            val result = TimerEngine.advanceElapsedMode(previous, now)
             val state = result.state
             if (state.clockMode == ClockMode.CLOCK || (previous.timerRunning && !state.timerRunning)) {
                 state
@@ -282,7 +282,7 @@ class ClockViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } to result
         }
-        runTickerSideEffects(ClockTickerSideEffects().withModeTick(tick))
+        runTickerSideEffects(ClockTickerSideEffects.from(tick))
         _uiState.value.let { updated ->
             when (updated.clockMode) {
                 ClockMode.STOPWATCH -> if (updated.timerRunning) showEdgeLight(EdgeLightMode.STOPWATCH_ACTIVE) else clearEdgeLight()

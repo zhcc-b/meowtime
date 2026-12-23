@@ -60,12 +60,11 @@ internal class ClockTicker(private val appContext: Context) {
                 AvailableClockFonts.random()
             } else currentState.selectedFont
             val sideEffects = stateFlow.updateAndGetEffect { state ->
-                var effects = ClockTickerSideEffects()
                 var workingState = advanceThemeTick(state, resolvedPreset, nextFont)
 
-                val modeTick = advanceModeTick(workingState, elapsedNow)
+                val modeTick = TimerEngine.advanceElapsedMode(workingState, elapsedNow)
                 workingState = modeTick.state
-                effects = effects.withModeTick(modeTick)
+                val effects = ClockTickerSideEffects.from(modeTick)
 
                 val burnInOffset = nextOffset ?: workingState.burnInOffset
 
@@ -87,7 +86,7 @@ internal class ClockTicker(private val appContext: Context) {
                     particleWeather = if (workingState.isParticleWeatherAuto) activeWeather else workingState.particleWeather,
                     burnInOffset = burnInOffset,
                     dailyAlarmSnoozeRemainingSeconds = snoozeRemaining,
-                    companionMessage = modeTick.message ?: workingState.companionMessage
+                    companionMessage = modeTick.message.toCompanionMessage() ?: workingState.companionMessage
                 ) to effects
             }
 
@@ -123,15 +122,17 @@ internal class ClockTicker(private val appContext: Context) {
         val edgeLightMode: EdgeLightMode? = null,
         val edgeLightDurationMs: Long? = null
     ) {
-        fun withModeTick(modeTick: ModeTickResult): ClockTickerSideEffects {
-            return copy(
-                shouldPlayReminder = shouldPlayReminder || (modeTick.triggerSound && !modeTick.shouldStartTimerAlert),
-                shouldStartTimerAlert = shouldStartTimerAlert || modeTick.shouldStartTimerAlert,
-                edgeLightMode = modeTick.edgeLightMode ?: edgeLightMode,
-                edgeLightDurationMs = modeTick.edgeLightDurationMs ?: edgeLightDurationMs
-            )
+        companion object {
+            fun from(tick: TimerEngine.ModeTickResult): ClockTickerSideEffects {
+                val countdownDone = tick.message == TimerEngine.ModeMessage.COUNTDOWN_DONE
+                return ClockTickerSideEffects(
+                    shouldPlayReminder = tick.triggerSound && !countdownDone,
+                    shouldStartTimerAlert = countdownDone,
+                    edgeLightMode = tick.edgeLightMode,
+                    edgeLightDurationMs = tick.edgeLightDurationMs
+                )
+            }
         }
-
     }
 
     private fun buildTimeTick(now: ZonedDateTime, state: ClockState): TimeTick {
@@ -214,10 +215,6 @@ internal class ClockTicker(private val appContext: Context) {
         return activeWeather
     }
 
-    fun advanceModeTick(state: ClockState, nowElapsedMs: Long): ModeTickResult {
-        return modeTickResult(TimerEngine.advanceElapsedMode(state, nowElapsedMs))
-    }
-
     fun pickRandomWeather(
         excluding: ParticleWeather,
         candidates: List<ParticleWeather>,
@@ -242,26 +239,6 @@ internal class ClockTicker(private val appContext: Context) {
             }
         }
         return weightedOptions[random.nextInt(weightedOptions.size)]
-    }
-
-    data class ModeTickResult(
-        val state: ClockState,
-        val message: String? = null,
-        val triggerSound: Boolean = false,
-        val shouldStartTimerAlert: Boolean = false,
-        val edgeLightMode: EdgeLightMode? = null,
-        val edgeLightDurationMs: Long? = null
-    )
-
-    private fun modeTickResult(result: TimerEngine.ModeTickResult): ModeTickResult {
-        return ModeTickResult(
-            state = result.state,
-            message = result.message.toCompanionMessage(),
-            triggerSound = result.triggerSound,
-            shouldStartTimerAlert = result.message == TimerEngine.ModeMessage.COUNTDOWN_DONE,
-            edgeLightMode = result.edgeLightMode,
-            edgeLightDurationMs = result.edgeLightDurationMs
-        )
     }
 
     private fun TimerEngine.ModeMessage?.toCompanionMessage(): String? {

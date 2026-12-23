@@ -1,5 +1,6 @@
 package com.example.mytime
 
+import com.example.mytime.clock.ClockTicker.ClockTickerSideEffects
 import com.example.mytime.clock.TimerEngine
 import com.example.mytime.ui.ClockMode
 import com.example.mytime.ui.ClockState
@@ -24,5 +25,12 @@ class TimerControlsTest {
                 pomodoroRemainingSeconds = 1200, companionMessage = "ready"),
             TimerEngine.selectMode(initial, ClockMode.POMODORO, "ready")
         )
+    }
+
+    @Test fun countdownUsesAlarmInsteadOfReminder() {
+        val tick = TimerEngine.ModeTickResult(ClockState(), TimerEngine.ModeMessage.COUNTDOWN_DONE, triggerSound = true)
+        assertEquals(ClockTickerSideEffects(shouldStartTimerAlert = true), ClockTickerSideEffects.from(tick))
+        val focus = tick.copy(message = TimerEngine.ModeMessage.FOCUS_DONE)
+        assertEquals(ClockTickerSideEffects(shouldPlayReminder = true), ClockTickerSideEffects.from(focus))
     }
 }

@@ -7,9 +7,6 @@
     <string name="settings_particle_weather_auto">自动（每8小时随机）</string>
     <string name="settings_cats">实时小猫</string>
     <string name="settings_24_hour">24 小时制</string>
-    <string name="settings_white_noise">睡眠声音</string>
-    <string name="settings_sleep_sound">睡眠声音</string>
-    <string name="settings_sleep_sound_with_timer">睡眠声音 · %1$s</string>
     <string name="settings_sleep_sound_type">环境声音</string>
     <string name="settings_sleep_sound_remaining">%1$s 后关闭</string>
     <string name="settings_sleep_sound_hint">选择一种睡眠声音，打开右侧开关即可播放。</string>
@@ -43,9 +40,6 @@
     <string name="mode_start">开始</string>
     <string name="mode_pause">暂停</string>
     <string name="mode_reset">重置</string>
-    <string name="mode_focus_minutes">专注 %1$d 分钟</string>
-    <string name="mode_break_minutes">休息 %1$d 分钟</string>
-    <string name="mode_countdown_minutes">倒计时 %1$d 分钟</string>
     <string name="mode_focus_duration">专注分钟</string>
     <string name="mode_break_duration">休息分钟</string>
     <string name="mode_countdown_duration">倒计时分钟</string>
@@ -63,7 +57,6 @@
     <string name="companion_stopwatch_ready">正计时已重置，可以开始了。</string>
     <string name="companion_timer_started">计时开始，猫猫正在陪你。</string>
     <string name="companion_timer_paused">计时已暂停，猫猫在等你继续。</string>
-    <string name="reminder_alarm_now">闹钟时间到了。</string>
     <string name="alarm_enabled_hint">闹钟已开启</string>
     <string name="alarm_snooze_hint">稍后提醒中</string>
     <string name="alarm_next_in">%1$s 后响</string>
