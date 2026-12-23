@@ -130,7 +130,7 @@ fun FlipClockScreen(
             SeamlessParticleLayer(
                 state.particleWeather, state.useNightWeatherBackdrop,
                 state.currentHour24 + (state.minute.toIntOrNull() ?: 0) / 60f,
-                !state.isParticleWeatherAuto
+                !state.isParticleWeatherAuto, state.weatherScene
             )
         }
 

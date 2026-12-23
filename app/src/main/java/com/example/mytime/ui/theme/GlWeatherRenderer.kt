@@ -4,24 +4,14 @@ import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.GLES20 as GL
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
-/** EGL producer for a transparent TextureView. All calls are confined to the UI thread. */
+/** EGL producer for a weather TextureView. All calls are confined to the UI thread. */
 internal class GlWeatherRenderer(val target: SurfaceTexture, source: String) : AutoCloseable {
     private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     private var context = EGL14.EGL_NO_CONTEXT
     private var surface = EGL14.EGL_NO_SURFACE
     private lateinit var sky: AtmosphereSky
-    private var program = 0
-    private var viewportLocation = -1
-    private val emitCapsule = ::addCapsule
     private var initialized = false
-    private val vertices = ByteBuffer.allocateDirect(6 * 10 * 4 * 4096)
-        .order(ByteOrder.nativeOrder()).asFloatBuffer()
 
     init {
         try {
@@ -45,10 +35,6 @@ internal class GlWeatherRenderer(val target: SurfaceTexture, source: String) : A
             check(surface != EGL14.EGL_NO_SURFACE)
             bound {
                 sky = AtmosphereSky(source, ::link)
-                program = link(VERTEX, FRAGMENT)
-                viewportLocation = GL.glGetUniformLocation(program, "viewport")
-                GL.glEnable(GL.GL_BLEND)
-                GL.glBlendFunc(GL.GL_ONE, GL.GL_ONE_MINUS_SRC_ALPHA)
             }
         } catch (failure: RuntimeException) {
             close()
@@ -56,50 +42,12 @@ internal class GlWeatherRenderer(val target: SurfaceTexture, source: String) : A
         }
     }
 
-    fun draw(
-        width: Int, height: Int, seconds: Float, conditions: SkyConditions, elevation: Float, night: Boolean,
-        emit: (Size, (Offset, Offset, Float, Color) -> Unit) -> Unit
-    ) {
+    fun draw(width: Int, height: Int, seconds: Float, conditions: SkyConditions, elevation: Float) {
         if (width <= 0 || height <= 0) return
-        vertices.clear()
-        emit(Size(width.toFloat(), height.toFloat()), emitCapsule)
-        val count = vertices.position() / 10
         bound {
-            sky.draw(width, height, seconds, conditions, elevation, night)
-            GL.glUseProgram(program)
-            GL.glUniform2f(viewportLocation, width.toFloat(), height.toFloat())
-            attribute(0, 2, 0)
-            attribute(1, 4, 2)
-            attribute(2, 4, 6)
-            GL.glDrawArrays(GL.GL_TRIANGLES, 0, count)
+            sky.draw(width, height, seconds, conditions, elevation)
             check(EGL14.eglSwapBuffers(display, surface)) { "Weather EGL swap failed" }
         }
-    }
-
-    private fun attribute(index: Int, length: Int, offset: Int) {
-        vertices.position(offset)
-        GL.glEnableVertexAttribArray(index)
-        GL.glVertexAttribPointer(index, length, GL.GL_FLOAT, false, 40, vertices)
-    }
-
-    private fun addCapsule(start: Offset, end: Offset, radius: Float, color: Color) {
-        check(vertices.remaining() >= 60) { "Weather geometry exceeded the batch capacity" }
-        val delta = end - start
-        val length = delta.getDistance()
-        val axis = if (length > 0f) delta / length else Offset(1f, 0f)
-        val normal = Offset(-axis.y, axis.x)
-        val margin = radius + 1f
-        fun vertex(x: Float, y: Float) {
-            val point = start + axis * x + normal * y
-            vertices.put(point.x).put(point.y).put(x).put(y).put(length).put(radius)
-                .put(color.red).put(color.green).put(color.blue).put(color.alpha)
-        }
-        vertex(-margin, -margin)
-        vertex(length + margin, -margin)
-        vertex(-margin, margin)
-        vertex(-margin, margin)
-        vertex(length + margin, -margin)
-        vertex(length + margin, margin)
     }
 
     private inline fun bound(draw: () -> Unit) {
@@ -126,8 +74,6 @@ internal class GlWeatherRenderer(val target: SurfaceTexture, source: String) : A
         GL.glAttachShader(id, vs)
         GL.glAttachShader(id, fs)
         GL.glBindAttribLocation(id, 0, "position")
-        GL.glBindAttribLocation(id, 1, "geometry")
-        GL.glBindAttribLocation(id, 2, "ink")
         GL.glLinkProgram(id)
         GL.glDeleteShader(vs)
         GL.glDeleteShader(fs)
@@ -145,32 +91,5 @@ internal class GlWeatherRenderer(val target: SurfaceTexture, source: String) : A
         GL.glGetShaderiv(shader, GL.GL_COMPILE_STATUS, status, 0)
         check(status[0] == GL.GL_TRUE) { GL.glGetShaderInfoLog(shader) }
         return shader
-    }
-
-    private companion object {
-        const val VERTEX = """
-            attribute vec2 position;
-            attribute vec4 geometry;
-            attribute vec4 ink;
-            uniform vec2 viewport;
-            varying vec4 capsule;
-            varying vec4 tint;
-            void main() {
-                gl_Position = vec4(position / viewport * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
-                capsule = geometry;
-                tint = ink;
-            }
-        """
-        const val FRAGMENT = """
-            precision mediump float;
-            varying vec4 capsule;
-            varying vec4 tint;
-            void main() {
-                vec2 nearest = vec2(clamp(capsule.x, 0.0, capsule.z), 0.0);
-                float delta = length(capsule.xy - nearest) - capsule.w;
-                float alpha = tint.a * (1.0 - smoothstep(-0.5, 0.5, delta));
-                gl_FragColor = vec4(tint.rgb * alpha, alpha);
-            }
-        """
     }
 }

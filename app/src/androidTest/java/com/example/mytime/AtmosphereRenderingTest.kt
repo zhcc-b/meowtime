@@ -1,5 +1,6 @@
 package com.example.mytime
 
+import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.TextureView
@@ -11,10 +12,31 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.theme.SeamlessParticleLayer
+import com.example.mytime.weather.WeatherClient
+import java.time.Instant
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AtmosphereRenderingTest {
+    @Test fun mixedPrecipitationAndLocalMidnight() {
+        val json = JSONObject("""{
+            "timezone":"America/Toronto",
+            "current":{"weather_code":71,"interval":900,"rain":0.25,"showers":0.25,
+                "snowfall":0.7,"precipitation":1.5,"visibility":4500,"cloud_cover":90},
+            "daily":{"sunrise":[1798030127],"sunset":[1798062284]},
+            "hourly":{"time":[1798088400,1798092000],"temperature_2m":[0,-2],"weather_code":[71,71]}
+        }""")
+        val forecast = WeatherClient.parse(json, Instant.ofEpochSecond(1798088350))
+        assertEquals("00:00", forecast.hourlyForecast.first().time)
+        assertEquals(1798062284L, forecast.scene.days.single().sunset)
+        assertEquals(2f, forecast.scene.rainMmHour)
+        assertEquals(4f, forecast.scene.snowWaterMmHour)
+        assertEquals(4.5f, forecast.scene.visibilityKm)
+        assertEquals(0.9f, forecast.scene.cloudFraction)
+    }
+
     @Test fun weatherSwitchesKeepProducingFrames() {
         val device = InstrumentationRegistry.getInstrumentation().uiAutomation
         device.executeShellCommand("am start -W -n com.example.mytime/.MainActivity")
@@ -45,6 +67,16 @@ class AtmosphereRenderingTest {
                     weather.value = type
                 }
                 SystemClock.sleep(450)
+                if (InstrumentationRegistry.getArguments().getString("captureWeather") == "true") {
+                    var frame: Bitmap? = null
+                    scenario.onActivity { frame = texture(it.window.decorView)?.bitmap }
+                    val image = checkNotNull(frame)
+                    val context = InstrumentationRegistry.getInstrumentation().targetContext
+                    context.cacheDir.resolve("sky-$index.png").outputStream().use {
+                        image.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    image.recycle()
+                }
                 val first = sample()
                 SystemClock.sleep(400)
                 val second = sample()
