@@ -174,6 +174,8 @@ fun FlipClockScreen(
             )
         }
 
+        if (!state.isSettingsVisible) GlassWeatherOverlay(glassWeather)
+
         SettingsMenu(
             visible = state.isSettingsVisible,
             state = state,

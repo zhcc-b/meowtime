@@ -1,6 +1,5 @@
 package com.example.mytime.ui.theme
 
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Matrix
@@ -10,6 +9,10 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.Surface
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withTranslation
+import androidx.core.graphics.withMatrix
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -19,9 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -42,22 +48,41 @@ internal class GlassWeather {
     var temperature = 0f
     var sunny = false
     private var last = -1L
+    private var revision by mutableIntStateOf(0)
+
+    fun paint(canvas: Canvas) {
+        if (revision == 0) return
+        for (i in layers.indices) layers[i].paint(canvas)
+    }
 
     fun frame(time: Long, sky: SkyConditions, elevation: Float, sunX: Float) {
         val dt = if (last < 0) 0.033f else (time - last).coerceIn(0, 83) * 0.001f
         last = time
         val light = sunny && elevation > -0.02f
+        val glintX = if (light) 0.5f + sunX + tiltX * 0.31f +
+            0.055f * sin((time % 24000) * (6.283185f / 24000f)) else 0f
+        var dirty = false
         for (i in layers.indices) {
             val layer = layers[i]
             val moving = layer.motion.advance(dt, sky, temperature, tiltX, tiltY)
             if (moving || light || layer.visible) {
                 layer.visible = moving || light
                 layer.light = light
-                layer.lightX = 0.5f + sunX + tiltX * 0.31f + 0.055f * sin((time % 24000) * (6.283185f / 24000f))
+                layer.lightX = glintX
                 layer.lightY = (1f - elevation) * 0.52f + tiltY * 0.35f
-                layer.revision++
+                dirty = true
             }
         }
+        if (dirty) revision++
+    }
+}
+
+// Record all surface effects in one layer outside the clock's full-screen alpha group.
+// No extra offscreen texture and no touch target.
+@Composable
+internal fun GlassWeatherOverlay(glass: GlassWeather) {
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        glass.paint(drawContext.canvas.nativeCanvas)
     }
 }
 
@@ -107,15 +132,12 @@ internal fun Modifier.cardWeather(shape: Shape): Modifier {
         val bounds = androidx.compose.ui.geometry.Size(size.width.toFloat(), size.height.toFloat())
         val outline = shape.createOutline(bounds, LayoutDirection.Ltr, density)
         layer.resize(bounds.width, bounds.height, (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f)
-    }.drawWithContent {
-        drawContent()
-        layer.paint(drawContext.canvas.nativeCanvas)
-    }
+    }.onGloballyPositioned { layer.coordinates = it }
 }
 
 // Small, reusable specular sprite. No per-bead gradients or offscreen buffers per frame.
 private val water by lazy {
-    val bitmap = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(48, 48)
     val canvas = Canvas(bitmap)
     val brush = Paint(Paint.ANTI_ALIAS_FLAG)
     brush.shader = LinearGradient(24f, 2f, 24f, 44f,
@@ -131,7 +153,10 @@ private val water by lazy {
 }
 
 internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
-    var revision by mutableIntStateOf(0)
+    var coordinates: LayoutCoordinates? = null
+    private val corners = FloatArray(8)
+    private val projected = FloatArray(8)
+    private val projection = Matrix()
     var visible = false
     var light = false
     var lightX = 0f
@@ -145,21 +170,37 @@ internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
     ), floatArrayOf(0f, 0.36f, 1f), Shader.TileMode.CLAMP)
 
     fun resize(w: Float, h: Float, radius: Float) {
+        corners[2] = w
+        corners[4] = w
+        corners[5] = h
+        corners[7] = h
         motion.width = w / density
         motion.height = h / density
         motion.corner = min(radius / density, min(motion.width * 0.45f, motion.height * 0.45f))
     }
 
     fun paint(canvas: Canvas) {
-        if (revision == 0 || !visible) return
+        if (!visible) return
+        val layout = coordinates ?: return
+        if (!layout.isAttached) return
         val width = motion.width
         val height = motion.height
         val corner = motion.corner
         if (width <= 0f || height <= 0f) return
-        canvas.save()
-        canvas.scale(density, density)
+        // Reproject all four corners, including live perspective tilt and burn-in shifts.
+        for (i in 0 until 8 step 2) {
+            val point = layout.localToRoot(Offset(corners[i], corners[i + 1]))
+            projected[i] = point.x
+            projected[i + 1] = point.y
+        }
+        if (!projection.setPolyToPoly(corners, 0, projected, 0, 4)) return
+        projection.preScale(density, density)
+        canvas.withMatrix(projection) { drawSurface(this, width, height, corner) }
+    }
+
+    private fun drawSurface(canvas: Canvas, width: Float, height: Float, corner: Float) {
         if (light) {
-            val radius = width * 0.46f
+            val radius = width * 0.51f
             transform.setScale(radius, radius)
             transform.postTranslate(width * lightX, height * lightY)
             sparkle.setLocalMatrix(transform)
@@ -188,10 +229,7 @@ internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
             cap.lineTo(width - corner + 4f, 0.55f)
             cap.close()
             brush.color = 0xC198CDE9.toInt()
-            canvas.save()
-            canvas.translate(0f, 0.9f)
-            canvas.drawPath(cap, brush)
-            canvas.restore()
+            canvas.withTranslation(y = 0.9f) { drawPath(cap, brush) }
             brush.color = 0xF5F4FCFF.toInt()
             canvas.drawPath(cap, brush)
         }
@@ -208,6 +246,9 @@ internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
         for (b in motion.beads) {
             val r = b.radius
             if (r <= 0f) continue
+            val dx = corner - min(b.x, width - b.x)
+            val dy = corner - min(b.y, height - b.y)
+            if (dx > 0f && dy > 0f && dx * dx + dy * dy > corner * corner) continue
             val tail = min(b.velocity * 0.14f, 9f)
             if (tail > 1f) {
                 brush.color = 0x37D3F3FF
@@ -219,6 +260,5 @@ internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
             brush.alpha = if (motion.clock) 225 else 160
             canvas.drawBitmap(water, null, rect, brush)
         }
-        canvas.restore()
     }
 }

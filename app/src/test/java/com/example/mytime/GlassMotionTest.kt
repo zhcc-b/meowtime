@@ -77,6 +77,19 @@ class GlassMotionTest {
         assertEquals(0f, cold.bank.sum(), 0.001f)
     }
 
+    @Test fun lightSnowDoesNotCatchUpToHeavySnowDuringExtendedUse() {
+        val light = card()
+        val heavy = card()
+        val flurry = snow.copy(snow = 0.12f)
+        val storm = snow.copy(snow = 1f)
+        repeat(30 * 60 * 5) {
+            light.advance(1f / 30, flurry, -4f, 0f, 0f)
+            heavy.advance(1f / 30, storm, -4f, 0f, 0f)
+        }
+        assertTrue(light.bank.sum() > 0f)
+        assertTrue(light.bank.sum() < heavy.bank.sum() * 0.75f)
+    }
+
     @Test fun sunlightMovesFromLeftToRight() {
         val morning = sunPosition(8f, false, false)
         val afternoon = sunPosition(16f, false, false)

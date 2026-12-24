@@ -397,63 +397,66 @@ void main() {
       disp = mix(disp, flake, clamp(cov, 0.0, 1.0) * 0.92 * smoothstep(0.0, 0.06, u_snow) * u_fall);
     }
   }
-    float flash = 0.0;
-    float el = asin(clamp(rd.y, -1.0, 1.0));
-    float az = atan(rd.x, rd.z);
-    float u_thunder = optics.z;
-  float ltCell = floor(u_time * 0.55);
-  float ltPh = fract(u_time * 0.55);
-  {
-    float p1 = hash11(ltCell);
-    float thresh = mix(1.05, 0.55, u_thunder);
-    if (p1 > thresh) {
-      flash = exp(-ltPh * 9.0) * (0.65 + 0.35 * sin(ltPh * 70.0 + p1 * 30.0));
+    // Lightning and rainbows add linear light. Skip the sRGB round-trip on ordinary frames.
+    if (optics.z > 0.0 || (u_rain > 0.01 && sunVis > 0.0)) {
+        float flash = 0.0;
+        float el = asin(clamp(rd.y, -1.0, 1.0));
+        float az = atan(rd.x, rd.z);
+        float u_thunder = optics.z;
+      float ltCell = floor(u_time * 0.55);
+      float ltPh = fract(u_time * 0.55);
+      {
+        float p1 = hash11(ltCell);
+        float thresh = mix(1.05, 0.55, u_thunder);
+        if (p1 > thresh) {
+          flash = exp(-ltPh * 9.0) * (0.65 + 0.35 * sin(ltPh * 70.0 + p1 * 30.0));
+        }
+      }
+        sky = L(disp);
+        sky += flash * L(vec3(0.85, 0.9, 1.1)) * (0.18 + 0.3 * (1.0 - h)) * FLASH_LUM;
+      if (flash > 0.0 && ltPh < 0.10 && hash11(ltCell * 3.3) > 0.4) {
+        float azB = hash11(ltCell * 5.9) * 6.2831853;
+        float top = 0.18 + hash11(ltCell * 7.1) * 0.25;
+        float dAz = az - azB;
+        dAz -= 6.2831853 * floor(dAz / 6.2831853 + 0.5);
+        float wob = (vnoise(vec2(el * 9.0, ltCell)) - 0.5) * 0.12
+                  + (vnoise(vec2(el * 31.0, ltCell + 7.0)) - 0.5) * 0.04
+                  + (vnoise(vec2(el * 90.0, ltCell + 13.0)) - 0.5) * 0.015;
+        float dx = (dAz - wob) * sqrt(max(1.0 - rd.y * rd.y, 0.0));
+        float span = (1.0 - smoothstep(top - 0.04, top + 0.02, el)) * smoothstep(-0.01, 0.02, el);
+        float core = exp(-dx * dx / 0.000004) * span;
+        float glow = exp(-abs(dx) * 60.0) * span;
+        float forkAt = top * (0.35 + 0.4 * hash11(ltCell * 11.3));
+        float lean = (hash11(ltCell * 2.7) - 0.5) * 2.0;
+        float fdx = dx - (forkAt - el) * lean;
+        float below = step(el, forkAt);
+        float fork = (exp(-fdx * fdx / 0.000003) * 0.8 + exp(-abs(fdx) * 90.0) * 0.5)
+                   * smoothstep(forkAt - 0.14, forkAt - 0.02, el) * below * span;
+        float strobe = 0.55 + 0.45 * step(0.5, fract(ltPh * 60.0 + ltCell));
+        vec3 bolt = (L(vec3(0.95, 0.90, 1.0)) * (core + fork)
+                   + L(vec3(0.55, 0.60, 1.0)) * glow * 0.25) * strobe * FLASH_LUM * 1.5;
+        sky += bolt;
+        wide = max(wide, min(core + fork, 1.0) * 0.5);
+      }
+      if (u_rain > 0.01 && sunVis > 0.0) {
+        float ang = acos(clamp(-dot(rd, sunDir), -1.0, 1.0));
+        float amt = smoothstep(0.03, 0.25, u_rain) * sqrt(sunVis) * smoothstep(-0.02, 0.06, rd.y);
+        float deg = ang * 57.2958;
+        if (deg > 25.0 && deg < 64.0) {
+          float along = fbm2(rd.xz * 2.2 + vec2(rd.y * 3.1, 7.3) + u_evo * 0.04);
+          amt *= smoothstep(0.25, 0.65, along) * mix(1.0, 0.35, smoothstep(0.05, 0.65, rd.y));
+          vec3 bows = bowLight(deg);
+          float lum = dot(bows, vec3(0.2126, 0.7152, 0.0722));
+          bows = mix(vec3(lum), bows, 0.72);
+          float dark = smoothstep(0.73, 0.76, ang) * (1.0 - smoothstep(0.87, 0.90, ang));
+          sky *= 1.0 - dark * amt * 0.12;
+          sky += bows * amt * 0.8;
+          float chroma = max(bows.r, max(bows.g, bows.b)) - min(bows.r, min(bows.g, bows.b));
+          wide = max(wide, min(chroma * 3.0, 1.0) * amt * 0.6);
+        }
+      }
+        disp = encodeSrgb(sky);
     }
-  }
-    sky = L(disp);
-    sky += flash * L(vec3(0.85, 0.9, 1.1)) * (0.18 + 0.3 * (1.0 - h)) * FLASH_LUM;
-  if (flash > 0.0 && ltPh < 0.10 && hash11(ltCell * 3.3) > 0.4) {
-    float azB = hash11(ltCell * 5.9) * 6.2831853;
-    float top = 0.18 + hash11(ltCell * 7.1) * 0.25;
-    float dAz = az - azB;
-    dAz -= 6.2831853 * floor(dAz / 6.2831853 + 0.5);
-    float wob = (vnoise(vec2(el * 9.0, ltCell)) - 0.5) * 0.12
-              + (vnoise(vec2(el * 31.0, ltCell + 7.0)) - 0.5) * 0.04
-              + (vnoise(vec2(el * 90.0, ltCell + 13.0)) - 0.5) * 0.015;
-    float dx = (dAz - wob) * sqrt(max(1.0 - rd.y * rd.y, 0.0));
-    float span = (1.0 - smoothstep(top - 0.04, top + 0.02, el)) * smoothstep(-0.01, 0.02, el);
-    float core = exp(-dx * dx / 0.000004) * span;
-    float glow = exp(-abs(dx) * 60.0) * span;
-    float forkAt = top * (0.35 + 0.4 * hash11(ltCell * 11.3));
-    float lean = (hash11(ltCell * 2.7) - 0.5) * 2.0;
-    float fdx = dx - (forkAt - el) * lean;
-    float below = step(el, forkAt);
-    float fork = (exp(-fdx * fdx / 0.000003) * 0.8 + exp(-abs(fdx) * 90.0) * 0.5)
-               * smoothstep(forkAt - 0.14, forkAt - 0.02, el) * below * span;
-    float strobe = 0.55 + 0.45 * step(0.5, fract(ltPh * 60.0 + ltCell));
-    vec3 bolt = (L(vec3(0.95, 0.90, 1.0)) * (core + fork)
-               + L(vec3(0.55, 0.60, 1.0)) * glow * 0.25) * strobe * FLASH_LUM * 1.5;
-    sky += bolt;
-    wide = max(wide, min(core + fork, 1.0) * 0.5);
-  }
-  if (u_rain > 0.01 && sunVis > 0.0) {
-    float ang = acos(clamp(-dot(rd, sunDir), -1.0, 1.0));
-    float amt = smoothstep(0.03, 0.25, u_rain) * sqrt(sunVis) * smoothstep(-0.02, 0.06, rd.y);
-    float deg = ang * 57.2958;
-    if (deg > 25.0 && deg < 64.0) {
-      float along = fbm2(rd.xz * 2.2 + vec2(rd.y * 3.1, 7.3) + u_evo * 0.04);
-      amt *= smoothstep(0.25, 0.65, along) * mix(1.0, 0.35, smoothstep(0.05, 0.65, rd.y));
-      vec3 bows = bowLight(deg);
-      float lum = dot(bows, vec3(0.2126, 0.7152, 0.0722));
-      bows = mix(vec3(lum), bows, 0.72);
-      float dark = smoothstep(0.73, 0.76, ang) * (1.0 - smoothstep(0.87, 0.90, ang));
-      sky *= 1.0 - dark * amt * 0.12;
-      sky += bows * amt * 0.8;
-      float chroma = max(bows.r, max(bows.g, bows.b)) - min(bows.r, min(bows.g, bows.b));
-      wide = max(wide, min(chroma * 3.0, 1.0) * amt * 0.6);
-    }
-  }
-    disp = encodeSrgb(sky);
   if (dropMask > 0.0) {
     disp = mix(disp, disp * 0.88 + vec3(0.03), clamp(dropMask, 0.0, 1.0) * 0.55);
   }

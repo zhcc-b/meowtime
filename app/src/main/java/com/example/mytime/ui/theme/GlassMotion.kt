@@ -28,6 +28,8 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
     val beads = Array(if (compact) 5 else if (clock) 14 else 6) { Bead() }
     val flights = Array(if (compact) 9 else 24) { Flight() }
     val bank = FloatArray(if (compact) 9 else 23)
+    // Small fixed variations keep the settled ridge uneven without flickering on every frame.
+    private val capacity = FloatArray(bank.size) { depthLimit * (0.52f + random.nextFloat() * 0.48f) }
     var width = 0f
     var height = 0f
     var corner = 0f
@@ -89,7 +91,7 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
         if (snow) {
             val at = ((x - corner) / (width - 2f * corner).coerceAtLeast(1f) * bank.lastIndex).toInt()
             for (i in (at - 1).coerceAtLeast(0)..(at + 1).coerceAtMost(bank.lastIndex)) {
-                bank[i] = (bank[i] + if (i == at) 0.62f else 0.29f).coerceAtMost(depthLimit)
+                bank[i] = (bank[i] + if (i == at) 0.62f else 0.29f).coerceAtMost(capacity[i])
             }
         } else {
             repeat(if (small) 2 else 4) { launch(x, 0f, false, false) }
@@ -121,6 +123,7 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
             }
         }
         var moving = false
+        if (!clock && !wet && beads.none { it.radius > 0f }) return false
         for (f in flights) {
             if (f.life <= 0f) continue
             moving = true
@@ -130,10 +133,14 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
             f.y += f.vy * dt
             if (f.incoming && f.y >= 0f) {
                 f.life = 0f
-                if (f.snow && snow > 0f || !f.snow && rain > 0f) impact(f.x.coerceIn(corner, width - corner), f.snow)
+                val intensity = if (f.snow) snow else rain
+                if (intensity > 0f) {
+                    impact(f.x.coerceIn(corner, width - corner), f.snow)
+                }
             }
         }
         if (clock) {
+            // Fresh flakes can settle even while a warm surface melts the older layer.
             val melt = 0.018f + temperature.coerceAtLeast(0f) * 0.051f + rain * 0.9f
             flutter += dt * abs(wind) * 4f
             if (flutter >= 1f) {
@@ -144,11 +151,16 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
                     bank[i] *= 0.74f
                 }
             }
+            // Light snow should stay thinner than a blizzard even after hours of accumulation.
+            val settled = 0.18f + 0.82f * sqrt(snow)
             for (i in bank.indices) {
                 if (bank[i] > 0f || snow > 0f) {
                     moving = true
-                    val gain = snow * (1.32f - bank[i] / depthLimit) * 1.3f
-                    bank[i] = (bank[i] + (gain - melt - abs(wind) * 0.11f) * dt).coerceIn(0f, depthLimit)
+                    val gain = if (snow > 0f) {
+                        val depth = bank[i] / capacity[i]
+                        snow * (1.22f - depth / settled) * 1.15f - (depth - settled).coerceAtLeast(0f)
+                    } else 0f
+                    bank[i] = (bank[i] + (gain - melt - abs(wind) * 0.11f) * dt).coerceIn(0f, capacity[i])
                 }
             }
         }

@@ -18,7 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -221,11 +221,9 @@ fun FlipDigit(value: String, font: ClockFont, fontSize: Float, compact: Boolean 
             compact = compact
         )
         if (layer != null) {
-            Canvas(Modifier.matchParentSize().onSizeChanged {
+            Spacer(Modifier.matchParentSize().onSizeChanged {
                 layer.resize(it.width.toFloat(), it.height.toFloat(), (if (compact) 18f else 28f) * density.density)
-            }.graphicsLayer()) {
-                layer.paint(drawContext.canvas.nativeCanvas)
-            }
+            }.onGloballyPositioned { layer.coordinates = it })
         }
     }
 }
