@@ -42,6 +42,30 @@ class GlassMotionTest {
         assertTrue(glass.beads.none { it.radius > 0f })
     }
 
+    @Test fun dropsFadeOverSeveralFramesEvenDuringAFlip() {
+        for (flip in listOf(false, true)) {
+            val glass = card()
+            glass.deposit(120f, 144f, 2f)
+            val b = glass.beads.first()
+            b.age = 1f
+            if (flip) glass.flip()
+            var fadingFrames = 0
+            var previous = 1f
+            repeat(30) {
+                glass.advance(1f / 30, dry, 8f, 0f, 0f)
+                if (b.opacity > 0f && b.opacity < 1f) fadingFrames++
+                assertTrue(b.opacity <= previous)
+                assertTrue(b.y <= glass.height)
+                previous = b.opacity
+            }
+            assertTrue(fadingFrames >= 6)
+            assertEquals(0f, b.opacity, 0f)
+            assertEquals(0f, b.radius, 0f)
+            glass.deposit(120f, 4f, 2f)
+            assertEquals(1f, b.opacity, 0f)
+        }
+    }
+
     @Test fun tiltingReversesFlow() {
         fun endX(tilt: Float): Float {
             val glass = card()

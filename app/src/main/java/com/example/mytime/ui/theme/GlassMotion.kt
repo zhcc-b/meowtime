@@ -12,6 +12,8 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
         var radius = 0f
         var velocity = 0f
         var age = 0f
+        var visibility = 1f
+        val opacity get() = visibility * visibility * (3f - 2f * visibility)
     }
 
     class Flight {
@@ -50,6 +52,7 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
         bead.radius = radius
         bead.velocity = 0f
         bead.age = 0f
+        bead.visibility = 1f
     }
 
     private fun launch(x: Float, y: Float, snow: Boolean, incoming: Boolean) {
@@ -96,6 +99,35 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
         } else {
             repeat(if (small) 2 else 4) { launch(x, 0f, false, false) }
             deposit(x, 1.8f, (1.05f + random.nextFloat() * 1.32f) * if (small) 0.76f else 1f)
+        }
+    }
+
+    // Approximate the remaining distance to the lower rim, including its rounded ends.
+    private fun drain(b: Bead, dt: Float) {
+        val side = minOf(b.x, width - b.x)
+        val bottom = height - b.y
+        val gap = when {
+            side < corner && bottom < corner -> {
+                val dx = corner - side
+                val dy = corner - bottom
+                corner - sqrt(dx * dx + dy * dy)
+            }
+            else -> minOf(bottom, side)
+        } - b.radius
+        val dx = lean * (b.velocity + 2f) * dt
+        val dy = b.velocity * dt
+        val travel = abs(dx) + dy
+        // Even a flip that would cross the whole rim in one frame gets a timed fade.
+        if (b.visibility < 1f || gap <= travel + (b.velocity * 0.24f).coerceIn(1.5f, 9f)) {
+            val fraction = (dt / (0.24f * b.visibility)).coerceAtMost(1f)
+            val scale = (gap * fraction / travel.coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+            b.x += dx * scale
+            b.y += dy * scale
+            b.visibility = (b.visibility - dt / 0.24f).coerceAtLeast(0f)
+            if (b.visibility == 0f) b.radius = 0f
+        } else {
+            b.x += dx
+            b.y += dy
         }
     }
 
@@ -171,16 +203,12 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
             b.age += dt
             val speed = if (b.age < 0.7f) 0f else (1.1f + b.radius * b.radius * 1.38f) * (1f + 0.55f * tiltY)
             b.velocity += (speed - b.velocity) * (dt * 4.2f).coerceAtMost(1f)
-            b.y += b.velocity * dt
-            b.x += lean * (b.velocity + 2f) * dt
-            if (!wet) b.radius -= dt * 0.52f
-            if (b.y >= height - b.radius || b.x < b.radius || b.x > width - b.radius || b.radius < 0.35f) {
-                b.radius = 0f
-                continue
-            }
+            if (!wet) b.radius = (b.radius - dt * 0.52f).coerceAtLeast(0f)
+            drain(b, dt)
+            if (b.visibility < 1f || b.radius == 0f) continue
             for (j in 0 until i) {
                 val other = beads[j]
-                if (other.radius <= 0f) continue
+                if (other.radius <= 0f || other.visibility < 1f) continue
                 val dx = b.x - other.x
                 val dy = b.y - other.y
                 val reach = b.radius + other.radius

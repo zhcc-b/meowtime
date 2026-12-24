@@ -249,15 +249,17 @@ internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
             val dx = corner - min(b.x, width - b.x)
             val dy = corner - min(b.y, height - b.y)
             if (dx > 0f && dy > 0f && dx * dx + dy * dy > corner * corner) continue
-            val tail = min(b.velocity * 0.14f, 9f)
+            val opacity = b.opacity
+            val tail = min(b.velocity * 0.14f, 9f) * opacity
             if (tail > 1f) {
                 brush.color = 0x37D3F3FF
+                brush.alpha = (55 * opacity).toInt()
                 brush.strokeWidth = r * 0.76f
                 canvas.drawLine(b.x - motion.lean * tail, maxOf(0f, b.y - tail), b.x, b.y, brush)
             }
             val ry = r + min(tail * 0.28f, r)
             rect.set(b.x - r, b.y - ry, b.x + r, b.y + ry)
-            brush.alpha = if (motion.clock) 225 else 160
+            brush.alpha = ((if (motion.clock) 225 else 160) * opacity).toInt()
             canvas.drawBitmap(water, null, rect, brush)
         }
     }
