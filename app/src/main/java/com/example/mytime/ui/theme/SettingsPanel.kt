@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +48,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -231,6 +238,10 @@ internal fun SettingsMenu(
     }
 }
 
+private val quickWeather = listOf(ParticleWeather.SUNNY, ParticleWeather.RAIN, ParticleWeather.SNOW)
+private val moreWeather = ParticleWeather.entries.filterNot { it in quickWeather }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ParticleWeatherSelector(
     isAuto: Boolean,
@@ -267,38 +278,47 @@ private fun ParticleWeatherSelector(
                     }
                 }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    val isSelected = isAuto
-                    SettingsChip(
-                        selected = isSelected,
-                        onClick = { onToggleAuto(true) }
-                    ) {
-                        Text(
-                            text = stringResource(
-                                id = if (hasRealWeather) {
-                                    R.string.settings_particle_weather_auto_live
-                                } else {
-                                    R.string.settings_particle_weather_auto
-                                }
-                            ),
-                            color = if (isSelected) LiquidGlassText else LiquidGlassText.copy(alpha = 0.62f),
-                            fontSize = 12.sp
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            val extraSelected = !isAuto && selected in moreWeather
+            val spacing = Arrangement.spacedBy(6.dp)
+            val inset = PaddingValues(horizontal = 9.dp, vertical = 6.dp)
+
+            @Composable
+            fun weatherChip(weather: ParticleWeather) {
+                val active = !isAuto && weather == selected
+                SettingsChip(active, { onSelectWeather(weather) }, padding = inset) {
+                    Text(weather.label(), color = LiquidGlassText.copy(alpha = if (active) 1f else 0.68f), fontSize = 12.sp)
+                }
+            }
+
+            FlowRow(horizontalArrangement = spacing, verticalArrangement = spacing) {
+                SettingsChip(isAuto, { onToggleAuto(true) }, padding = inset) {
+                    Text(
+                        stringResource(if (hasRealWeather) R.string.settings_particle_weather_auto_live
+                            else R.string.settings_particle_weather_auto),
+                        color = LiquidGlassText.copy(alpha = if (isAuto) 1f else 0.68f),
+                        fontSize = 12.sp
+                    )
+                }
+                quickWeather.forEach { weatherChip(it) }
+                SettingsChip(extraSelected && !expanded, { expanded = !expanded }, padding = inset) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val label = when {
+                            expanded -> stringResource(R.string.weather_less)
+                            extraSelected -> selected.label()
+                            else -> stringResource(R.string.weather_more)
+                        }
+                        Text(label, color = LiquidGlassText, fontSize = 12.sp)
+                        Icon(
+                            if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null, modifier = Modifier.size(15.dp), tint = LiquidGlassText
                         )
                     }
                 }
-                items(ParticleWeather.entries) { weather ->
-                    val isSelected = !isAuto && weather == selected
-                    SettingsChip(
-                        selected = isSelected,
-                        onClick = { onSelectWeather(weather) }
-                    ) {
-                        Text(
-                            text = weather.label(),
-                            color = if (isSelected) LiquidGlassText else LiquidGlassText.copy(alpha = 0.62f),
-                            fontSize = 12.sp
-                        )
-                    }
+            }
+            AnimatedVisibility(expanded) {
+                FlowRow(horizontalArrangement = spacing, verticalArrangement = spacing) {
+                    moreWeather.forEach { weatherChip(it) }
                 }
             }
         }

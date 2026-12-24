@@ -74,6 +74,8 @@
     <string name="timer_stop">Stop</string>
     <string name="timer_repeat_message">Started another timer.</string>
     <string name="timer_stopped_message">Timer stopped.</string>
+    <string name="weather_more">More</string>
+    <string name="weather_less">Less</string>
     <string name="weather_sunny">Sunny</string>
     <string name="weather_cloudy">Cloudy</string>
     <string name="weather_fog">Fog</string>

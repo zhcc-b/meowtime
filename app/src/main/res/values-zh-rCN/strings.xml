@@ -73,6 +73,8 @@
     <string name="timer_stop">停止</string>
     <string name="timer_repeat_message">已开始同样时长的倒计时。</string>
     <string name="timer_stopped_message">倒计时提醒已停止。</string>
+    <string name="weather_more">更多</string>
+    <string name="weather_less">收起</string>
     <string name="weather_sunny">晴天</string>
     <string name="weather_cloudy">多云</string>
     <string name="weather_fog">雾天</string>
