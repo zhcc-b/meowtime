@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.mytime.ui.ClockState
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -61,16 +62,23 @@ internal class GlassWeather {
         val strength = sky.windAt(time / 1000f)
         val glintX = if (light) 0.5f + sunX + tiltX * 0.31f +
             0.055f * sin((time % 24000) * (6.283185f / 24000f)) else 0f
+        val glintY = (1f - elevation) * 0.52f + tiltY * 0.35f
         var dirty = false
         for (i in layers.indices) {
             val layer = layers[i]
             val moving = layer.motion.advance(dt, sky, temperature, tiltX, tiltY, strength)
-            if (moving || light || layer.visible) {
+            // Avoid re-recording every card for sub-pixel motion of a broad reflection.
+            val changed = layer.light != light || (light && (
+                abs(layer.lightX - glintX) > 0.0015f || abs(layer.lightY - glintY) > 0.0015f ||
+                    layer.brightness != brightness
+                ))
+            if (moving || layer.wasMoving || changed) {
+                layer.wasMoving = moving
                 layer.visible = moving || light
                 layer.light = light
                 layer.brightness = brightness
                 layer.lightX = glintX
-                layer.lightY = (1f - elevation) * 0.52f + tiltY * 0.35f
+                layer.lightY = glintY
                 dirty = true
             }
         }
@@ -157,6 +165,7 @@ internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
     private val corners = FloatArray(8)
     private val projected = FloatArray(8)
     private val projection = Matrix()
+    var wasMoving = false
     var visible = false
     var brightness = 0f
     var light = false
