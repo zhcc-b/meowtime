@@ -23,18 +23,15 @@ data class WeatherScene(
     val visibilityKm: Float?,
     val daylight: Boolean?,
     val days: List<SolarDay>,
-    val zone: ZoneId
+    val zone: ZoneId,
+    val gustKmh: Float? = null
 )
 
 internal object WeatherClient {
-    private const val WIND_EFFECT_SPEED_KMH = 25.0
-    private const val WIND_EFFECT_GUST_KMH = 40.0
     data class LiveWeather(
         val particleWeather: ParticleWeather,
         val temperatureCelsius: Double?,
         val apparentTemperatureCelsius: Double?,
-        val windSpeedKmh: Double?,
-        val windGustKmh: Double?,
         val scene: WeatherScene,
         val hourlyForecast: List<HourlyForecast>
     )
@@ -68,18 +65,14 @@ internal object WeatherClient {
 
     internal fun parse(response: JSONObject, now: Instant): LiveWeather {
         val current = response.getJSONObject("current")
-        val windSpeedKmh = current.optDouble("wind_speed_10m", Double.NaN).takeIf { it.isFinite() }
-        val windGustKmh = current.optDouble("wind_gusts_10m", Double.NaN).takeIf { it.isFinite() }
         val mappedWeather = wmoCodeToParticleWeather(current.getInt("weather_code"))
         val scene = parseScene(current, response)
         return LiveWeather(
             scene = scene,
-            particleWeather = mappedWeather.withWindOverride(windSpeedKmh, windGustKmh),
+            particleWeather = mappedWeather,
             temperatureCelsius = current.optDouble("temperature_2m", Double.NaN).takeIf { it.isFinite() },
             apparentTemperatureCelsius = current.optDouble("apparent_temperature", Double.NaN)
                 .takeIf { it.isFinite() },
-            windSpeedKmh = windSpeedKmh,
-            windGustKmh = windGustKmh,
             hourlyForecast = parseHourlyForecast(response, scene.zone, now)
         )
     }
@@ -114,6 +107,7 @@ internal object WeatherClient {
             code = current.getInt("weather_code"),
             rainMmHour = liquid?.times(perHour),
             snowWaterMmHour = snowWater?.times(perHour),
+            gustKmh = current.readAmount("wind_gusts_10m"),
             windKmh = current.readAmount("wind_speed_10m"),
             windFromDegrees = current.readAmount("wind_direction_10m"),
             cloudFraction = current.readAmount("cloud_cover")?.coerceAtMost(100f)?.div(100f),
@@ -152,15 +146,4 @@ internal object WeatherClient {
         96, 99 -> ParticleWeather.HAIL
         else -> ParticleWeather.CLOUDY
     }
-
-    fun ParticleWeather.withWindOverride(windSpeedKmh: Double?, windGustKmh: Double?): ParticleWeather {
-        val isWindy = (windSpeedKmh ?: 0.0) >= WIND_EFFECT_SPEED_KMH ||
-            (windGustKmh ?: 0.0) >= WIND_EFFECT_GUST_KMH
-        return if (isWindy && this in setOf(ParticleWeather.SUNNY, ParticleWeather.CLOUDY, ParticleWeather.FOG)) {
-            ParticleWeather.WIND
-        } else {
-            this
-        }
-    }
-
 }

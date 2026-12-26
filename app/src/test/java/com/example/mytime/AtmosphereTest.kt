@@ -1,5 +1,6 @@
 package com.example.mytime
 
+import com.example.mytime.ui.ClockState
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.theme.noiseTexel
 import com.example.mytime.ui.theme.skyConditions
@@ -54,5 +55,27 @@ class AtmosphereTest {
         assertEquals(-drizzle.direction, storm.direction, 0.001f)
         assertEquals(0f, ParticleWeather.RAIN.skyConditions(live.copy(rainMmHour = 0f)).rain, 0f)
         assertTrue(ParticleWeather.HAIL.skyConditions(live).snow > 0f)
+    }
+
+    @Test fun gustsDoNotReplaceDaylightOrChangeManualChoices() {
+        val clear = live.copy(code = 0, cloudFraction = 0.08f, visibilityKm = 30f, rainMmHour = 0f)
+        val gusty = clear.copy(gustKmh = 65f)
+        val sunny = ParticleWeather.SUNNY.skyConditions(gusty)
+        assertEquals(ParticleWeather.SUNNY.skyConditions(clear).sunlight, sunny.sunlight, 0f)
+        assertTrue(sunny.sunlight > 0.9f && sunny.windAt(2f) > sunny.windAt(6f))
+        val cloudy = ParticleWeather.CLOUDY.skyConditions(gusty.copy(cloudFraction = 0.8f, code = 3))
+        assertTrue(cloudy.sunlight < sunny.sunlight)
+        assertEquals(sunny.windAt(2f), cloudy.windAt(2f), 0f)
+        val state = ClockState(particleWeather = ParticleWeather.SUNNY, weatherScene = gusty)
+        assertEquals(ParticleWeather.WIND, state.catWeather)
+        assertEquals(ParticleWeather.SUNNY, state.copy(isParticleWeatherAuto = false).catWeather)
+        assertEquals(ParticleWeather.SNOW, state.copy(particleWeather = ParticleWeather.SNOW).catWeather)
+    }
+
+    @Test fun lowVisibilityWindRainAndSnowCoexist() {
+        val mix = ParticleWeather.SNOW.skyConditions(live.copy(code = 73, visibilityKm = 0.5f,
+            snowWaterMmHour = 2f, windKmh = 45f, gustKmh = 60f))
+        assertTrue(mix.rain > 0f && mix.snow > 0f && mix.fog > 0.8f && mix.strength > 0f)
+        assertTrue(mix.sunlight < 0.01f)
     }
 }

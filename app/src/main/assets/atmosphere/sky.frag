@@ -3,10 +3,11 @@
 precision highp float;
 varying highp vec2 uv;
 uniform sampler2D lattice;
-uniform vec4 climate; // cloud cover, gloom, wind, fog
+uniform vec4 climate; // cloud cover, gloom, accumulated cloud time, fog
+uniform float windDrift;
 uniform vec4 scene;   // aspect, elapsed seconds, solar altitude, horizontal sun position
 #define u_cover climate.x
-#define u_evo (scene.y * 0.032 * climate.z)
+#define u_evo (0.032 * climate.z)
 const vec2 u_sunset = vec2(1.0, 1.0);
 const float FBM_MAX = 0.96875;
 
@@ -273,7 +274,7 @@ void main() {
     sky += (1.0 - day) * smoothstep(0.96, 1.0, star)
         * (1.0 - smoothstep(0.01, 0.18, length(fract(grid) - 0.5))) * 0.72;
 
-    float drift = -scene.y * climate.z * 0.025 * fall.w;
+    float drift = windDrift;
     vec2 plane = vec2(p.x, 0.85) / (0.38 + h);
     vec2 veil = stratiform(plane * 1.6 - vec2(drift * 0.45, 0.0), 1.0, 0.0);
     sky = mix(sky, mix(vec3(0.18,0.23,0.34), vec3(0.83,0.87,0.94), day),

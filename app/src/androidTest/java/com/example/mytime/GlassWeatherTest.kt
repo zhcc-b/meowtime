@@ -3,6 +3,9 @@ package com.example.mytime
 import android.graphics.SurfaceTexture
 import android.view.TextureView
 import androidx.core.view.allViews
+import com.example.mytime.weather.WeatherClient
+import java.time.Instant
+import org.json.JSONObject
 import android.graphics.Bitmap
 import android.graphics.RectF
 import android.os.ParcelFileDescriptor.AutoCloseInputStream
@@ -54,7 +57,8 @@ class GlassWeatherTest {
     @Test fun weatherContactFollowsClock() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = instrumentation.uiAutomation
-        val benchmark = InstrumentationRegistry.getArguments().getString("measureGlass") == "true"
+        val layered = InstrumentationRegistry.getArguments().getString("measureLayers") == "true"
+        val benchmark = layered || InstrumentationRegistry.getArguments().getString("measureGlass") == "true"
         fun shell(command: String) = AutoCloseInputStream(device.executeShellCommand(command))
             .bufferedReader().use { it.readText() }
         shell("am start -W -n com.example.mytime/.MainActivity")
@@ -62,7 +66,7 @@ class GlassWeatherTest {
             val state = mutableStateOf(ClockState(hour = "10", minute = "26", currentHour24 = 10,
                 temperatureCelsius = 9.0, location = "Toronto", date = "Dec 23", dayOfWeek = "Wed",
                 particleWeather = ParticleWeather.RAIN, isParticleWeatherAuto = false))
-            val enabled = mutableStateOf(!benchmark)
+            val enabled = mutableStateOf(layered || !benchmark)
             lateinit var owner: GlassWeather
             lateinit var window: android.view.Window
             scenario.onActivity { activity ->
@@ -73,8 +77,8 @@ class GlassWeatherTest {
                     val glass = if (enabled.value) owner else null
                     val rect = remember { mutableStateOf(RectF()) }
                     GlassScene(false) {
-                        SeamlessParticleLayer(clock.particleWeather, false, 10.4f, true, glass = glass)
-                        FilamentCatOverlay(remember { CatAttention() }, true, clock.particleWeather,
+                        SeamlessParticleLayer(clock.particleWeather, false, 10.4f, !clock.isParticleWeatherAuto, clock.weatherScene, glass)
+                        FilamentCatOverlay(remember { CatAttention() }, true, clock.catWeather,
                             clock.activeThemePreset, rect.value, Modifier.fillMaxSize())
                         CompositionLocalProvider(LocalGlassWeather provides glass) {
                             ClockContent(clock, {}, {}, {}, {}, {}, {}, {}, {}, {}, onTimeBoundsChanged = { rect.value = it })
@@ -127,6 +131,33 @@ class GlassWeatherTest {
                 }
             }
             SystemClock.sleep(1800)
+            if (layered) {
+                fun sample(name: String, code: Int, cover: Int, visibility: Int, rain: Double, snow: Double) {
+                    val current = JSONObject().put("weather_code", code).put("cloud_cover", cover)
+                        .put("wind_speed_10m", 32).put("wind_gusts_10m", 54).put("wind_direction_10m", 90)
+                        .put("visibility", visibility).put("is_day", 1).put("interval", 3600)
+                        .put("rain", rain).put("snowfall", snow)
+                    val data = WeatherClient.parse(JSONObject().put("current", current), Instant.now())
+                    instrumentation.runOnMainSync {
+                        state.value = state.value.copy(isParticleWeatherAuto = true, weatherScene = data.scene,
+                            particleWeather = data.particleWeather, temperatureCelsius = if (snow > 0) -1.0 else 12.0)
+                    }
+                    SystemClock.sleep(3500)
+                    measure(name)
+                    capture(name)
+                    instrumentation.runOnMainSync {
+                        val digits = owner.layers.filter { it.motion.clock }
+                        assertTrue(data.particleWeather == WeatherClient.wmoCodeToParticleWeather(code))
+                        if (code == 0) assertTrue(digits.any { it.light })
+                        if (rain > 0) assertTrue(digits.any { it.motion.beads.any { b -> b.radius > 0f } })
+                        if (snow > 0) assertTrue(digits.any { it.motion.bank.sum() > 0f })
+                    }
+                }
+                sample("wind", 0, 8, 24000, 0.0, 0.0)
+                sample("fogRain", 45, 85, 650, 4.0, 0.0)
+                sample("sleet", 73, 95, 3200, 1.2, 2.1)
+                return@use
+            }
             measure("rain-off")
             instrumentation.runOnMainSync { enabled.value = true }
             SystemClock.sleep(1500)

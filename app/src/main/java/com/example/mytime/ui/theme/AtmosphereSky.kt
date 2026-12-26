@@ -3,6 +3,8 @@ package com.example.mytime.ui.theme
 import android.opengl.GLES20 as GL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 // Float32 port of Atmosphere src/noise.ts. See assets/atmosphere/LICENSE.txt.
@@ -22,6 +24,9 @@ internal class AtmosphereSky(source: String, link: (String, String) -> Int) {
     private val fall = GL.glGetUniformLocation(sky, "fall")
     private val optics = GL.glGetUniformLocation(sky, "optics")
     private var previousTime = 0f
+    private var cloudTime = 0f
+    private var cloudOffset = 0f
+    private val drift = GL.glGetUniformLocation(sky, "windDrift")
     private var snowTravel = 0f
     private val textures = IntArray(2)
     private val framebuffer = IntArray(1)
@@ -75,12 +80,21 @@ internal class AtmosphereSky(source: String, link: (String, String) -> Int) {
         GL.glViewport(0, 0, w, h)
         GL.glUseProgram(sky)
         GL.glBindTexture(GL.GL_TEXTURE_2D, textures[0])
-        GL.glUniform4f(climate, conditions.cover, conditions.gloom, conditions.wind, conditions.fog)
-        GL.glUniform4f(scene, width.toFloat() / height, seconds, sun.elevation, sun.x)
-        GL.glUniform4f(fall, conditions.rain, conditions.snow, conditions.strength, conditions.direction)
         val delta = (seconds - previousTime).coerceIn(0f, 1f)
         previousTime = seconds
-        snowTravel += delta * conditions.snowSpeed
+        val strength = conditions.windAt(seconds)
+        // Integrate displacement. A wind update must not move clouds retroactively.
+        val travel = delta * (conditions.wind + 3f * (strength - conditions.strength))
+        cloudTime += travel
+        cloudOffset -= travel * conditions.direction * 0.025f
+        GL.glUniform1f(drift, cloudOffset)
+        GL.glUniform4f(climate, conditions.cover, conditions.gloom, cloudTime, conditions.fog)
+        GL.glUniform4f(scene, width.toFloat() / height, seconds, sun.elevation, sun.x)
+        GL.glUniform4f(fall, conditions.rain, conditions.snow, strength, conditions.direction)
+        if (conditions.snow > 0f) {
+            val speed = if (conditions.hail) 4.4f else hypot(1f, 3.4f * strength.pow(1.3f) * conditions.direction)
+            snowTravel += delta * speed
+        }
         GL.glUniform4f(optics, 0.88f / h, if (conditions.hail) 1f else 0f, conditions.thunder, snowTravel)
         GL.glDrawArrays(GL.GL_TRIANGLES, 0, 3)
 

@@ -6,11 +6,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class WeatherClientTest {
-    @Test fun windOverridesClearSkiesButKeepsPrecipitation() = with(WeatherClient) {
-        assertEquals(ParticleWeather.SUNNY, wmoCodeToParticleWeather(0).withWindOverride(24.9, 39.9))
-        assertEquals(ParticleWeather.WIND, wmoCodeToParticleWeather(3).withWindOverride(25.0, null))
-        assertEquals(ParticleWeather.WIND, wmoCodeToParticleWeather(48).withWindOverride(null, 40.0))
-        assertEquals(ParticleWeather.RAIN, wmoCodeToParticleWeather(65).withWindOverride(80.0, null))
+    @Test fun skyAndPrecipitationCodesRemainDistinct() = with(WeatherClient) {
+        assertEquals(ParticleWeather.SUNNY, wmoCodeToParticleWeather(0))
+        assertEquals(ParticleWeather.CLOUDY, wmoCodeToParticleWeather(3))
+        assertEquals(ParticleWeather.FOG, wmoCodeToParticleWeather(48))
+        assertEquals(ParticleWeather.RAIN, wmoCodeToParticleWeather(65))
         assertEquals(ParticleWeather.CLOUDY, wmoCodeToParticleWeather(-1))
     }
 }

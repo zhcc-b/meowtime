@@ -138,7 +138,7 @@ fun FlipClockScreen(
         FilamentCatOverlay(
             attention = attention,
             enabled = state.isCatSystemEnabled,
-            weather = state.particleWeather,
+            weather = state.catWeather,
             theme = state.activeThemePreset,
             forbiddenRect = timeRect,
             modifier = Modifier

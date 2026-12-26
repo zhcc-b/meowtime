@@ -85,6 +85,19 @@ data class ClockState(
     // 防烧屏位移 (由时间循环控制，定期微动)
     val burnInOffset: Offset = Offset.Zero
 ) {
+    // Keep the cat's windy-day profile independent of the sky and precipitation.
+    val catWeather: ParticleWeather
+        get() {
+            val scene = weatherScene ?: return particleWeather
+            if (!isParticleWeatherAuto || ((scene.windKmh ?: 0f) < 25f && (scene.gustKmh ?: 0f) < 40f)) {
+                return particleWeather
+            }
+            return when (particleWeather) {
+                ParticleWeather.SUNNY, ParticleWeather.CLOUDY, ParticleWeather.FOG -> ParticleWeather.WIND
+                else -> particleWeather
+            }
+        }
+
     // The quiet night scene is an automatic presentation choice, never a manual override.
     val useNightWeatherBackdrop: Boolean
         get() = isParticleWeatherAuto && activeThemePreset == ThemePreset.NIGHT

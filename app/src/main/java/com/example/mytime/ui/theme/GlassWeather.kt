@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
 import com.example.mytime.ui.ClockState
-import com.example.mytime.ui.ParticleWeather
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -46,7 +45,6 @@ internal class GlassWeather {
     var tiltX = 0f
     var tiltY = 0f
     var temperature = 0f
-    var sunny = false
     private var last = -1L
     private var revision by mutableIntStateOf(0)
 
@@ -58,16 +56,19 @@ internal class GlassWeather {
     fun frame(time: Long, sky: SkyConditions, elevation: Float, sunX: Float) {
         val dt = if (last < 0) 0.033f else (time - last).coerceIn(0, 83) * 0.001f
         last = time
-        val light = sunny && elevation > -0.02f
+        val brightness = sky.sunlight * ((elevation + 0.02f) / 0.14f).coerceIn(0f, 1f)
+        val light = brightness > 0.01f
+        val strength = sky.windAt(time / 1000f)
         val glintX = if (light) 0.5f + sunX + tiltX * 0.31f +
             0.055f * sin((time % 24000) * (6.283185f / 24000f)) else 0f
         var dirty = false
         for (i in layers.indices) {
             val layer = layers[i]
-            val moving = layer.motion.advance(dt, sky, temperature, tiltX, tiltY)
+            val moving = layer.motion.advance(dt, sky, temperature, tiltX, tiltY, strength)
             if (moving || light || layer.visible) {
                 layer.visible = moving || light
                 layer.light = light
+                layer.brightness = brightness
                 layer.lightX = glintX
                 layer.lightY = (1f - elevation) * 0.52f + tiltY * 0.35f
                 dirty = true
@@ -107,7 +108,6 @@ internal fun rememberGlassWeather(state: ClockState): GlassWeather {
             else -> y
         }
         owner.temperature = state.temperatureCelsius?.toFloat() ?: 0f
-        owner.sunny = state.particleWeather == ParticleWeather.SUNNY
     }
     return owner
 }
@@ -158,6 +158,7 @@ internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
     private val projected = FloatArray(8)
     private val projection = Matrix()
     var visible = false
+    var brightness = 0f
     var light = false
     var lightX = 0f
     var lightY = 0f
@@ -209,7 +210,7 @@ internal class GlassLayer(val motion: GlassMotion, private val density: Float) {
             val inset = 0.85f
             rect.set(inset, inset, width - inset, height - inset)
             repeat(2) { pass ->
-                brush.alpha = if (pass == 0) 52 else 246
+                brush.alpha = (brightness * if (pass == 0) 52 else 246).toInt()
                 brush.strokeWidth = if (pass == 0) 4.4f else 1.35f
                 canvas.drawRoundRect(rect, corner, corner, brush)
             }

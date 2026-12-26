@@ -131,11 +131,11 @@ internal class GlassMotion(val clock: Boolean, val compact: Boolean, seed: Int =
         }
     }
 
-    fun advance(dt: Float, sky: SkyConditions, temperature: Float, tiltX: Float, tiltY: Float): Boolean {
+    fun advance(dt: Float, sky: SkyConditions, temperature: Float, tiltX: Float, tiltY: Float, strength: Float = sky.strength): Boolean {
         if (width <= 0f || height <= 0f) return false
         val rain = sky.rain
         val snow = if (clock && !sky.hail) sky.snow else 0f
-        wind = -sky.direction * sky.strength
+        wind = -sky.direction * strength
         lean += (tiltX - lean) * (dt * 8f).coerceAtMost(1f)
         if (!wet && rain > 0f) {
             repeat(if (small) 2 else 6) {

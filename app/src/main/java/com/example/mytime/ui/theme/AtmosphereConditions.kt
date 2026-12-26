@@ -4,16 +4,23 @@ import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.weather.WeatherScene
 import java.time.Instant
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
 
 internal data class SkyConditions(
     val cover: Float, val gloom: Float, val wind: Float, val fog: Float,
     val rain: Float = 0f, val snow: Float = 0f, val strength: Float = 0f,
-    val direction: Float = 1f, val hail: Boolean = false, val thunder: Float = 0f
+    val direction: Float = 1f, val hail: Boolean = false, val thunder: Float = 0f,
+    val gustBoost: Float = 0f
 ) {
-    val snowSpeed = if (hail) 4.4f else hypot(1f, 3.4f * strength.pow(1.3f) * direction)
+    val sunlight = ((0.9f - cover) / 0.8f).coerceIn(0f, 1f) * (1f - fog) * (1f - gloom)
+
+    // Gust data describes peaks. Modulate between sustained and peak speed on the weather clock.
+    fun windAt(seconds: Float): Float {
+        if (gustBoost == 0f) return strength
+        val wave = 0.5f + 0.5f * sin(seconds * 0.71f)
+        return strength + gustBoost * wave * wave * wave
+    }
 }
 
 private fun ParticleWeather.preset() = when (this) {
@@ -48,10 +55,12 @@ internal fun ParticleWeather.skyConditions(live: WeatherScene? = null): SkyCondi
     val snow = if (hail) snowRate else live?.snowWaterMmHour ?: snowRate
     val mps = live?.windKmh?.div(3.6f) ?: (base.wind * 5f)
     val strength = (mps / 33f).coerceIn(0f, 1f).pow(0.8f)
+    val peak = live?.gustKmh?.let { (it / 118.8f).coerceIn(0f, 1f).pow(0.8f) } ?: strength
     val east = live?.windFromDegrees?.let { sin(Math.toRadians(it.toDouble())).toFloat() } ?: 1f
     val haze = live?.visibilityKm?.let { (1f - it / 20f).coerceIn(0f, 1f).pow(2.6f) }
     return base.copy(
         cover = live?.cloudFraction ?: base.cover,
+        gustBoost = (peak - strength).coerceAtLeast(0f),
         fog = haze ?: base.fog,
         wind = if (live?.windKmh == null) base.wind else 0.25f + 3f * strength,
         rain = (rain / 30f).coerceIn(0f, 1f).pow(0.55f),
