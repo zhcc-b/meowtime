@@ -19,19 +19,16 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import com.example.mytime.ui.ParticleWeather
+import com.example.mytime.ui.ClockState
 import com.example.mytime.ui.animateAt30Fps
-import com.example.mytime.weather.WeatherScene
 import kotlinx.coroutines.CancellationException
 
 @Composable
-internal fun SeamlessParticleLayer(
-    weather: ParticleWeather, nightMode: Boolean, hour: Float, manual: Boolean, live: WeatherScene? = null,
-    glass: GlassWeather? = null
-) {
-    val conditions = remember(weather, live, manual) { weather.skyConditions(if (manual) null else live) }
-    val position = remember(hour, nightMode, manual, live) {
-        sunPosition(hour, nightMode, manual, live)
+internal fun SeamlessParticleLayer(state: ClockState, glass: GlassWeather? = null) {
+    val live = if (state.isParticleWeatherAuto) state.weatherScene else null
+    val conditions = remember(state.particleWeather, live) { state.particleWeather.skyConditions(live) }
+    val position = remember(state.second, state.weatherScene, state.isParticleWeatherAuto, state.particleWeather) {
+        state.sunPosition()
     }
     var texture by remember { mutableStateOf<TextureView?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle

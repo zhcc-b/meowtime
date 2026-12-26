@@ -97,8 +97,4 @@ data class ClockState(
                 else -> particleWeather
             }
         }
-
-    // The quiet night scene is an automatic presentation choice, never a manual override.
-    val useNightWeatherBackdrop: Boolean
-        get() = isParticleWeatherAuto && activeThemePreset == ThemePreset.NIGHT
 }

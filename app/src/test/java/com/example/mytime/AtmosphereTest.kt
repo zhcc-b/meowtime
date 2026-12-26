@@ -13,13 +13,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AtmosphereTest {
-    @Test fun manualDaylightAndAutomaticNight() {
-        assertTrue(sunPosition(23f, false, true).elevation > 0f)
-        assertTrue(sunPosition(23f, true, false).elevation < 0f)
-        assertEquals(0f, sunPosition(18f, false, false).elevation, 0.0001f)
-        assertTrue(sunPosition(12f, false, false).elevation > 0f)
-    }
-
     @Test fun everyWeatherHasDistinctValidParameters() {
         val profiles = ParticleWeather.values().map { it.skyConditions() }
         assertEquals(profiles.size, profiles.distinct().size)
@@ -38,12 +31,31 @@ class AtmosphereTest {
     private val live = WeatherScene(53, 0.8f, 0f, 14.4f, 90f, 1f, 11.2f, true,
         listOf(SolarDay(rise.epochSecond, set.epochSecond)), ZoneId.of("America/Toronto"))
 
+    private val clock = ClockState(weatherScene = live)
+
+    @Test fun sunlightMovesFromLeftToRight() {
+        val morning = clock.sunPosition(rise.plusSeconds(3600))
+        val afternoon = clock.sunPosition(set.minusSeconds(3600))
+        assertTrue(morning.x < 0f && afternoon.x > 0f)
+        assertEquals(morning.elevation, afternoon.elevation, 0.001f)
+    }
+
+    @Test fun duskAndDawnAreContinuous() {
+        for (boundary in listOf(rise, set)) {
+            val before = clock.sunPosition(boundary.minusSeconds(1))
+            val after = clock.sunPosition(boundary.plusSeconds(1))
+            assertTrue(before.elevation * after.elevation < 0f)
+            assertEquals(before.x, after.x, 0.002f)
+            assertEquals(before.elevation, after.elevation, 0.001f)
+        }
+    }
+
     @Test fun skyUsesForecastInstantsAcrossTimeZones() {
-        assertEquals(0f, sunPosition(0f, false, false, live, rise).elevation, 0.0001f)
-        assertEquals(0f, sunPosition(0f, false, false, live, set).elevation, 0.0001f)
-        assertTrue(sunPosition(0f, false, false, live, set.minusSeconds(900)).elevation > 0f)
-        assertTrue(sunPosition(0f, false, false, live, set.plusSeconds(900)).elevation < 0f)
-        assertTrue(sunPosition(0f, false, true, live, set.plusSeconds(900)).elevation > 0f)
+        assertEquals(0f, clock.sunPosition(rise).elevation, 0.0001f)
+        assertEquals(0f, clock.sunPosition(set).elevation, 0.0001f)
+        assertTrue(clock.sunPosition(set.minusSeconds(900)).elevation > 0f)
+        assertTrue(clock.sunPosition(set.plusSeconds(900)).elevation < 0f)
+        assertTrue(clock.copy(isParticleWeatherAuto = false, particleWeather = ParticleWeather.SUNNY).sunPosition(set.plusSeconds(900)).elevation > 0f)
     }
 
     @Test fun measuredRainAndWindReplacePresets() {

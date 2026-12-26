@@ -83,8 +83,6 @@ fun FlipClockScreen(
     val playfulPresetInfo = stringResource(id = R.string.theme_info_playful)
     val serenePresetInfo = stringResource(id = R.string.theme_info_serene)
     val nightPresetInfo = stringResource(id = R.string.theme_info_night)
-    // Night-specific artwork and dimmed effects are a property of the Night theme,
-    // not of the current clock hour. AUTO selects this theme at night by itself.
     val isNightTheme = state.activeThemePreset == ThemePreset.NIGHT
 
     val glassWeather = rememberGlassWeather(state)
@@ -123,16 +121,8 @@ fun FlipClockScreen(
             )
         }
 
-        Box(
-            modifier = Modifier.alpha(
-                if (state.isSettingsVisible) 0.22f else if (state.useNightWeatherBackdrop) 0.55f else 1f
-            )
-        ) {
-            SeamlessParticleLayer(
-                state.particleWeather, state.useNightWeatherBackdrop,
-                state.currentHour24 + (state.minute.toIntOrNull() ?: 0) / 60f,
-                !state.isParticleWeatherAuto, state.weatherScene, glassWeather
-            )
+        Box(Modifier.alpha(if (state.isSettingsVisible) 0.22f else 1f)) {
+            SeamlessParticleLayer(state, glassWeather)
         }
 
         FilamentCatOverlay(

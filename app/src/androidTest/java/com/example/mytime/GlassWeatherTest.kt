@@ -5,6 +5,8 @@ import android.view.TextureView
 import androidx.core.view.allViews
 import com.example.mytime.weather.WeatherClient
 import java.time.Instant
+import java.time.ZoneOffset
+import com.example.mytime.weather.SolarDay
 import org.json.JSONObject
 import android.graphics.Bitmap
 import android.graphics.RectF
@@ -77,7 +79,7 @@ class GlassWeatherTest {
                     val glass = if (enabled.value) owner else null
                     val rect = remember { mutableStateOf(RectF()) }
                     GlassScene(false) {
-                        SeamlessParticleLayer(clock.particleWeather, false, 10.4f, !clock.isParticleWeatherAuto, clock.weatherScene, glass)
+                        SeamlessParticleLayer(clock, glass)
                         FilamentCatOverlay(remember { CatAttention() }, true, clock.catWeather,
                             clock.activeThemePreset, rect.value, Modifier.fillMaxSize())
                         CompositionLocalProvider(LocalGlassWeather provides glass) {
@@ -137,9 +139,13 @@ class GlassWeatherTest {
                         .put("wind_speed_10m", 32).put("wind_gusts_10m", 54).put("wind_direction_10m", 90)
                         .put("visibility", visibility).put("is_day", 1).put("interval", 3600)
                         .put("rain", rain).put("snowfall", snow)
-                    val data = WeatherClient.parse(JSONObject().put("current", current), Instant.now())
+                    val now = Instant.now()
+                    val data = WeatherClient.parse(JSONObject().put("current", current), now)
+                    // Keep the simulated forecast local time around noon regardless of device time.
+                    val zone = ZoneOffset.ofHours(12 - now.atZone(ZoneOffset.UTC).hour)
+                    val day = SolarDay(now.epochSecond - 21600, now.epochSecond + 21600)
                     instrumentation.runOnMainSync {
-                        state.value = state.value.copy(isParticleWeatherAuto = true, weatherScene = data.scene,
+                        state.value = state.value.copy(isParticleWeatherAuto = true, weatherScene = data.scene.copy(days = listOf(day), zone = zone),
                             particleWeather = data.particleWeather, temperatureCelsius = if (snow > 0) -1.0 else 12.0)
                     }
                     SystemClock.sleep(3500)

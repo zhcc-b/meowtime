@@ -36,7 +36,6 @@ class ManualWeatherPriorityTest {
                 val state = model.uiState.value
                 assertEquals(ParticleWeather.SUNNY, state.particleWeather)
                 assertFalse(state.isParticleWeatherAuto)
-                assertFalse(state.useNightWeatherBackdrop)
             }
         } finally {
             instrumentation.runOnMainSync { store.clear() }

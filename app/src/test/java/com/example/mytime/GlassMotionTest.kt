@@ -3,7 +3,6 @@ package com.example.mytime
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.theme.GlassMotion
 import com.example.mytime.ui.theme.skyConditions
-import com.example.mytime.ui.theme.sunPosition
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.sqrt
@@ -112,12 +111,5 @@ class GlassMotionTest {
         }
         assertTrue(light.bank.sum() > 0f)
         assertTrue(light.bank.sum() < heavy.bank.sum() * 0.75f)
-    }
-
-    @Test fun sunlightMovesFromLeftToRight() {
-        val morning = sunPosition(8f, false, false)
-        val afternoon = sunPosition(16f, false, false)
-        assertTrue(morning.x < 0f && afternoon.x > 0f)
-        assertEquals(morning.elevation, afternoon.elevation, 0.001f)
     }
 }

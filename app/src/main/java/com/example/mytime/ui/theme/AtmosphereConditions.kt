@@ -1,9 +1,9 @@
 package com.example.mytime.ui.theme
 
+import com.example.mytime.ui.ClockState
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.weather.WeatherScene
 import java.time.Instant
-import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -72,25 +72,21 @@ internal fun ParticleWeather.skyConditions(live: WeatherScene? = null): SkyCondi
 
 internal data class SunPosition(val elevation: Float, val x: Float)
 
-internal fun sunPosition(
-    hour: Float, night: Boolean, manual: Boolean,
-    live: WeatherScene? = null, now: Instant = Instant.now()
-): SunPosition {
-    val today = live?.let { data ->
+internal fun ClockState.sunPosition(now: Instant = Instant.now()): SunPosition {
+    val scene = weatherScene
+    val today = scene?.let { data ->
         val date = now.atZone(data.zone).toLocalDate()
         data.days.firstOrNull { Instant.ofEpochSecond(it.sunrise).atZone(data.zone).toLocalDate() == date }
     }
-    var progress = (hour - 6f) / 12f
-    val elevation = when {
-        today != null -> {
-            val phase = (now.epochSecond - today.sunrise).toDouble() / (today.sunset - today.sunrise)
-            progress = phase.toFloat()
-            sin(Math.PI * phase.coerceIn(-0.5, 1.5)).toFloat()
-        }
-        live?.daylight != null -> if (live.daylight) 0.77f else -0.4f
-        night -> -0.4f
-        else -> cos((hour - 12.0) * Math.PI / 12.0).toFloat()
+    val preview = !isParticleWeatherAuto
+    if (today == null) {
+        return SunPosition(if (preview || scene?.daylight == true) 0.77f else -0.4f, -0.24f)
     }
-    if (manual && elevation < 0f) return SunPosition(0.77f, -0.24f)
-    return SunPosition(elevation, if (elevation < -0.14f) -0.24f else (progress.coerceIn(0f, 1f) - 0.5f) * 0.78f)
+    val phase = (now.epochSecond - today.sunrise).toDouble() / (today.sunset - today.sunrise)
+    val elevation = sin(Math.PI * phase.coerceIn(-0.5, 1.5)).toFloat()
+    if (preview && elevation <= 0f) return SunPosition(0.77f, -0.24f)
+    // Ease the transition between the horizon and the night sky without a lateral jump.
+    val horizon = (phase.coerceIn(0.0, 1.0).toFloat() - 0.5f) * 0.78f
+    val daylight = ((elevation + 0.14f) / 0.14f).coerceIn(0f, 1f)
+    return SunPosition(elevation, -0.24f + (horizon + 0.24f) * daylight)
 }

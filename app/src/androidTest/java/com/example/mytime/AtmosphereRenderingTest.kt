@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.mytime.ui.ParticleWeather
+import com.example.mytime.ui.ClockState
 import com.example.mytime.ui.theme.SeamlessParticleLayer
 import com.example.mytime.weather.WeatherClient
 import java.time.Instant
@@ -46,7 +47,7 @@ class AtmosphereRenderingTest {
             val night = mutableStateOf(false)
             scenario.onActivity { activity ->
                 activity.setContent {
-                    SeamlessParticleLayer(weather.value, night.value, if (night.value) 23f else 12f, !night.value)
+                    SeamlessParticleLayer(ClockState(particleWeather = weather.value, isParticleWeatherAuto = night.value))
                 }
             }
             fun sample(): IntArray? {
