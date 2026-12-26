@@ -12,6 +12,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.ui.ClockState
+import com.example.mytime.ui.upcoming
 import com.example.mytime.ui.theme.SeamlessParticleLayer
 import com.example.mytime.weather.WeatherClient
 import java.time.Instant
@@ -27,10 +28,13 @@ class AtmosphereRenderingTest {
             "current":{"weather_code":71,"interval":900,"rain":0.25,"showers":0.25,
                 "snowfall":0.7,"precipitation":1.5,"visibility":4500,"cloud_cover":90},
             "daily":{"sunrise":[1798030127],"sunset":[1798062284]},
-            "hourly":{"time":[1798088400,1798092000],"temperature_2m":[0,-2],"weather_code":[71,71]}
+            "hourly":{"time":[1798088400,1798092000,1798095600],"temperature_2m":[0,-2,-3],"weather_code":[71,71,71]}
         }""")
         val forecast = WeatherClient.parse(json, Instant.ofEpochSecond(1798088350))
-        assertEquals("00:00", forecast.hourlyForecast.first().time)
+        assertEquals(listOf("00:00", "01:00"), forecast.hourlyForecast.take(2).map { it.time })
+        assertEquals(listOf("01:00", "02:00"), forecast.hourlyForecast.upcoming(1798088400).map { it.time })
+        val restored = WeatherClient.parse(json, Instant.ofEpochSecond(1798088400))
+        assertEquals(forecast.hourlyForecast.upcoming(1798088400), restored.hourlyForecast)
         assertEquals(1798062284L, forecast.scene.days.single().sunset)
         assertEquals(2f, forecast.scene.rainMmHour)
         assertEquals(4f, forecast.scene.snowWaterMmHour)

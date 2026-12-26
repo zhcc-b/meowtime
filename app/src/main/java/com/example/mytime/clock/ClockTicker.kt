@@ -14,6 +14,7 @@ import com.example.mytime.ui.SystemAlarmScheduler
 import com.example.mytime.ui.ThemePreset
 import com.example.mytime.ui.resolveActive
 import com.example.mytime.ui.updateAndGetEffect
+import com.example.mytime.ui.upcoming
 import java.time.LocalDate
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -69,6 +70,7 @@ internal class ClockTicker(private val appContext: Context) {
                 val burnInOffset = nextOffset ?: workingState.burnInOffset
 
                 workingState.copy(
+                    hourlyForecast = workingState.hourlyForecast.upcoming(timeTick.epochSecond),
                     hour = timeTick.displayHour,
                     minute = digits[timeTick.minute],
                     second = digits[timeTick.second],

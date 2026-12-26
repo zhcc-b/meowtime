@@ -36,14 +36,16 @@ internal object WeatherClient {
         val hourlyForecast: List<HourlyForecast>
     )
 
-    fun fetchWeatherFromApi(latitude: Double, longitude: Double): LiveWeather? {
+    data class Download(val weather: LiveWeather, val snapshot: String)
+
+    fun fetchWeatherFromApi(latitude: Double, longitude: Double): Download? {
         val connection = runCatching {
             URL(
                 "https://api.open-meteo.com/v1/forecast?latitude=$latitude" +
                     "&longitude=$longitude&current=weather_code,temperature_2m,apparent_temperature" +
                     ",wind_speed_10m,wind_gusts_10m,wind_direction_10m,rain,showers,snowfall" +
                     ",precipitation,cloud_cover,visibility,is_day&daily=sunrise,sunset" +
-                    "&hourly=temperature_2m,weather_code&forecast_days=2&timezone=auto&timeformat=unixtime" +
+                    "&hourly=temperature_2m,weather_code&forecast_days=3&timezone=auto&timeformat=unixtime" +
                     "&temperature_unit=celsius"
             ).openConnection() as HttpURLConnection
         }.getOrNull() ?: return null
@@ -53,7 +55,10 @@ internal object WeatherClient {
             connection.readTimeout = 10_000
             connection.inputStream.bufferedReader().use { reader ->
                 val response = JSONObject(reader.readText())
-                parse(response, Instant.now())
+                val weather = parse(response, Instant.now())
+                response.remove("latitude")
+                response.remove("longitude")
+                Download(weather, response.toString())
             }
         } catch (error: Exception) {
             DiagnosticLogger.log("WEATHER", "API failed", error)
@@ -124,13 +129,12 @@ internal object WeatherClient {
         val temperatures = hourly.optJSONArray("temperature_2m") ?: return emptyList()
         val codes = hourly.optJSONArray("weather_code") ?: return emptyList()
         val size = minOf(times.length(), temperatures.length(), codes.length())
-        val next = (0 until size).firstOrNull { times.optLong(it) > now.epochSecond } ?: return emptyList()
         val format = DateTimeFormatter.ofPattern("HH:mm")
-        return listOf(next, next + 4).filter { it < size }.mapNotNull { i ->
+        return (0 until size).mapNotNull { i ->
             val instant = times.optLong(i)
             val temp = temperatures.optDouble(i, Double.NaN)
-            if (instant <= 0 || !temp.isFinite() || codes.isNull(i)) return@mapNotNull null
-            HourlyForecast(format.format(Instant.ofEpochSecond(instant).atZone(zone)),
+            if (instant <= now.epochSecond || !temp.isFinite() || codes.isNull(i)) return@mapNotNull null
+            HourlyForecast(instant, format.format(Instant.ofEpochSecond(instant).atZone(zone)),
                 wmoCodeToParticleWeather(codes.getInt(i)), temp)
         }
     }

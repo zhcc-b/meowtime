@@ -4,10 +4,14 @@ import androidx.compose.ui.geometry.Offset
 import com.example.mytime.weather.WeatherScene
 
 data class HourlyForecast(
+    val epochSecond: Long,
     val time: String,
     val weather: ParticleWeather,
     val temperatureCelsius: Double
 )
+
+internal fun List<HourlyForecast>.upcoming(now: Long): List<HourlyForecast> =
+    if (isEmpty() || first().epochSecond > now) this else dropWhile { it.epochSecond <= now }
 
 /**
  * 封装时钟所需的所有状态

@@ -153,7 +153,11 @@ internal fun SettingsMenu(
                             SettingToggle(stringResource(id = R.string.settings_gyroscope), state.isParallaxEnabled, onToggleParallax)
                             ParticleWeatherSelector(
                                 isAuto = state.isParticleWeatherAuto,
-                                hasRealWeather = state.realWeather != null,
+                                autoLabel = stringResource(when {
+                                    state.realWeather == null -> R.string.settings_particle_weather_auto
+                                    state.weatherRefreshFailed -> R.string.settings_particle_weather_auto_cached
+                                    else -> R.string.settings_particle_weather_auto_live
+                                }),
                                 selected = state.particleWeather,
                                 onToggleAuto = onToggleParticleWeatherAuto,
                                 onSelectWeather = onSelectParticleWeather,
@@ -245,7 +249,7 @@ private val moreWeather = ParticleWeather.entries.filterNot { it in quickWeather
 @Composable
 private fun ParticleWeatherSelector(
     isAuto: Boolean,
-    hasRealWeather: Boolean,
+    autoLabel: String,
     selected: ParticleWeather,
     onToggleAuto: (Boolean) -> Unit,
     onSelectWeather: (ParticleWeather) -> Unit,
@@ -294,8 +298,7 @@ private fun ParticleWeatherSelector(
             FlowRow(horizontalArrangement = spacing, verticalArrangement = spacing) {
                 SettingsChip(isAuto, { onToggleAuto(true) }, padding = inset) {
                     Text(
-                        stringResource(if (hasRealWeather) R.string.settings_particle_weather_auto_live
-                            else R.string.settings_particle_weather_auto),
+                        autoLabel,
                         color = LiquidGlassText.copy(alpha = if (isAuto) 1f else 0.68f),
                         fontSize = 12.sp
                     )

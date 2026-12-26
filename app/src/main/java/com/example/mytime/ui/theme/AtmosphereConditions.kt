@@ -4,6 +4,7 @@ import com.example.mytime.ui.ClockState
 import com.example.mytime.ui.ParticleWeather
 import com.example.mytime.weather.WeatherScene
 import java.time.Instant
+import java.time.ZoneId
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -79,10 +80,13 @@ internal fun ClockState.sunPosition(now: Instant = Instant.now()): SunPosition {
         data.days.firstOrNull { Instant.ofEpochSecond(it.sunrise).atZone(data.zone).toLocalDate() == date }
     }
     val preview = !isParticleWeatherAuto
-    if (today == null) {
-        return SunPosition(if (preview || scene?.daylight == true) 0.77f else -0.4f, -0.24f)
+    val phase = if (today != null) {
+        (now.epochSecond - today.sunrise).toDouble() / (today.sunset - today.sunrise)
+    } else {
+        // Missing solar data: approximate a local 06:00–18:00 day with the same twilight curve.
+        val local = now.atZone(scene?.zone ?: ZoneId.systemDefault()).toLocalTime()
+        (local.toSecondOfDay() - 6 * 3600) / 43200.0
     }
-    val phase = (now.epochSecond - today.sunrise).toDouble() / (today.sunset - today.sunrise)
     val elevation = sin(Math.PI * phase.coerceIn(-0.5, 1.5)).toFloat()
     if (preview && elevation <= 0f) return SunPosition(0.77f, -0.24f)
     // Ease the transition between the horizon and the night sky without a lateral jump.

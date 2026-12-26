@@ -6,6 +6,8 @@ import com.example.mytime.ui.ThemePreset
 import org.junit.Assert.assertEquals
 import com.example.mytime.ui.theme.sunPosition
 import org.junit.Assert.assertTrue
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Test
 
 class ManualWeatherTest {
@@ -22,6 +24,10 @@ class ManualWeatherTest {
         val manual = ClockState(activeThemePreset = ThemePreset.NIGHT,
             isParticleWeatherAuto = false, particleWeather = ParticleWeather.SUNNY)
         assertTrue(manual.sunPosition().elevation > 0f)
-        assertTrue(manual.copy(isParticleWeatherAuto = true).sunPosition().elevation < 0f)
+        val auto = manual.copy(isParticleWeatherAuto = true)
+        val zone = ZoneId.systemDefault()
+        val date = LocalDate.of(2026, 12, 23)
+        assertTrue(auto.sunPosition(date.atTime(12, 0).atZone(zone).toInstant()).elevation > 0f)
+        assertTrue(auto.sunPosition(date.atTime(23, 0).atZone(zone).toInstant()).elevation < 0f)
     }
 }

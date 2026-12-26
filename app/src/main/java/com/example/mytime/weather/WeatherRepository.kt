@@ -4,7 +4,9 @@ import android.content.Context
 import com.example.mytime.R
 import com.example.mytime.ui.ClockState
 import com.example.mytime.ui.DiagnosticLogger
+import java.time.Instant
 import java.util.Locale
+import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -31,6 +33,14 @@ internal class WeatherRepository(private val appContext: Context) {
         deviceLongitude = lon
         val city = prefs.getString("city", null)?.removeSuffix("（大致位置）")?.removeSuffix(" (approx.)")
         state.update { it.copy(location = city ?: appContext.getString(R.string.location_cached)) }
+        val now = Instant.now()
+        if (LocationRecoveryPolicy.isCacheFresh(prefs.getLong("forecastAt", 0L), now.toEpochMilli())) {
+            prefs.getString("forecast", null)?.let { snapshot ->
+                runCatching { WeatherClient.parse(JSONObject(snapshot), now) }.getOrNull()?.let { cached ->
+                    state.update { it.withWeather(cached, offline = true) }
+                }
+            }
+        }
         DiagnosticLogger.log("LOCATION", "restored recent successful location")
     }
 
@@ -42,7 +52,7 @@ internal class WeatherRepository(private val appContext: Context) {
             location = if (hadLocation) it.location else appContext.getString(R.string.location_loading)) }
         try {
             // Cached coordinates keep weather usable while a fresh fix is attempted.
-            if (hadLocation && state.value.temperatureCelsius == null) fetchAndApplyWeather(state)
+            if (hadLocation && (state.value.weatherRefreshFailed || state.value.temperatureCelsius == null)) fetchAndApplyWeather(state)
             var location = try {
                 withTimeoutOrNull(20_000L) {
                     if (hasLocationPermission) provider.fetchDeviceLocation() else null
@@ -58,6 +68,7 @@ internal class WeatherRepository(private val appContext: Context) {
             currentCoroutineContext().ensureActive()
             if (networkCity != null) location = networkCity.first
             if (location != null) {
+                val previousCity = state.value.location.takeIf { hadLocation }
                 deviceLatitude = location.latitude
                 deviceLongitude = location.longitude
                 // Weather needs coordinates, not a working Android geocoder.
@@ -66,7 +77,7 @@ internal class WeatherRepository(private val appContext: Context) {
                 currentCoroutineContext().ensureActive()
                 val city = networkCity?.second ?: withTimeoutOrNull(6_000L) { provider.reverseGeocodeCity(location) }
                 currentCoroutineContext().ensureActive()
-                val label = city?.uppercase(locale) ?: appContext.getString(R.string.location_resolved)
+                val label = city?.uppercase(locale) ?: previousCity ?: appContext.getString(R.string.location_resolved)
                 state.update { it.copy(location = label) }
                 appContext.getSharedPreferences("weather_location", Context.MODE_PRIVATE).edit()
                     .putLong("latitude", java.lang.Double.doubleToLongBits(location.latitude))
@@ -88,29 +99,31 @@ internal class WeatherRepository(private val appContext: Context) {
     suspend fun fetchAndApplyWeather(state: MutableStateFlow<ClockState>) {
         val latitude = deviceLatitude ?: return
         val longitude = deviceLongitude ?: return
-        val weather = WeatherClient.fetchWeatherFromApi(latitude, longitude)
+        val download = WeatherClient.fetchWeatherFromApi(latitude, longitude)
         currentCoroutineContext().ensureActive()
-        if (weather == null) {
+        if (download == null) {
             state.update { it.copy(weatherRefreshFailed = true) }
             DiagnosticLogger.log("WEATHER", "request failed; will retry automatically")
             return
         }
-        state.update {
-            it.copy(
-                weatherRefreshFailed = false,
-                realWeather = weather.particleWeather,
-                weatherScene = weather.scene,
-                temperatureCelsius = weather.temperatureCelsius,
-                apparentTemperatureCelsius = weather.apparentTemperatureCelsius,
-                hourlyForecast = weather.hourlyForecast
-            )
-        }
+        val weather = download.weather
+        appContext.getSharedPreferences("weather_location", Context.MODE_PRIVATE).edit()
+            .putString("forecast", download.snapshot).putLong("forecastAt", System.currentTimeMillis()).apply()
+        state.update { it.withWeather(weather, offline = false) }
         DiagnosticLogger.log(
             "WEATHER",
             "updated; effect=${weather.particleWeather}, temp=${weather.temperatureCelsius}, apparent=${weather.apparentTemperatureCelsius}"
         )
     }
 
+    private fun ClockState.withWeather(weather: WeatherClient.LiveWeather, offline: Boolean) = copy(
+        weatherRefreshFailed = offline,
+        realWeather = weather.particleWeather,
+        weatherScene = weather.scene,
+        temperatureCelsius = weather.temperatureCelsius,
+        apparentTemperatureCelsius = weather.apparentTemperatureCelsius,
+        hourlyForecast = weather.hourlyForecast
+    )
 }
 
 internal object LocationRecoveryPolicy {
